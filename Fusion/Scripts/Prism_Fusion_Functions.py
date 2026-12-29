@@ -1857,8 +1857,8 @@ class Prism_Fusion_Functions(object):
 
 			settingPath = os.path.join(os.path.dirname(__file__), "..", "Tools", "Wireless_OUT.setting")
 			with open(settingPath, encoding="utf-8") as settingFile:
-				# Fusion's Python parser requires OrderedDict in __main__ for ordered() tables.
-				macroSettings = bmd.readstring(settingFile.read().replace("ordered() ", ""))
+				macroSettings = bmd.readstring(settingFile.read())
+				
 			macroSettings["Tools"] = {macroName: macroSettings["Tools"]["Wireless_OUT"]}
 			macroSettings["ActiveTool"] = macroName
 

@@ -65,6 +65,13 @@ import threading
 from types import SimpleNamespace
 from typing import Any, Callable
 
+####################################################################
+#   Must keep this import, even if it seems unused.
+#   Fusion's bridge looks up OrderedDict in __main__ to convert Lua
+#   ordered() tables, such as those returned by comp.CopySettings().
+from collections import OrderedDict
+###############################################################
+
 scriptDir = os.path.dirname(os.path.abspath(__file__))
 if scriptDir not in sys.path:
     sys.path.insert(0, scriptDir)

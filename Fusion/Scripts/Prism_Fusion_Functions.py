@@ -839,9 +839,10 @@ class Prism_Fusion_Functions(object):
 			The captured pixmap, or None if no thumbnail was produced.
 		'''
 		comp = self.getCurrentComp()
-		comp.Lock()
-		thumb = self.wrapped_CaptureViewportThumbnail(comp)
-		comp.Unlock()
+
+		with Helper.LOCK_UNDO_BLOCK(comp):
+			thumb = self.wrapped_CaptureViewportThumbnail(comp)
+
 		return thumb
 
 
@@ -1053,13 +1054,9 @@ class Prism_Fusion_Functions(object):
 			toolData: Saver configuration data.
 		'''
 		comp = self.getCurrentComp()
-		comp.Lock()
-		comp.StartUndo("Create Render Node")
 
-		self.wrapped_createRendernode(toolUID, toolData, comp=comp)
-
-		comp.EndUndo()
-		comp.Unlock()		
+		with Helper.LOCK_UNDO_BLOCK(comp, "Create Render Node"):
+			self.wrapped_createRendernode(toolUID, toolData, comp=comp)
 	
 
 	@err_catcher(name=__name__)
@@ -1112,13 +1109,9 @@ class Prism_Fusion_Functions(object):
 			toolData: Updated Saver configuration.
 		'''
 		comp = self.getCurrentComp()
-		comp.Lock()
-		comp.StartUndo("Update Render Node")
 
-		self.wrapped_updateRendernode(toolUID, toolData, comp)	
-
-		comp.EndUndo()
-		comp.Unlock()
+		with LOCK_UNDO_BLOCK(comp, "Update Render Node"):
+			self.wrapped_updateRendernode(toolUID, toolData, comp)
 
 
 	@err_catcher(name=__name__)
@@ -1492,13 +1485,9 @@ class Prism_Fusion_Functions(object):
 		'''
 		logger.debug("Importing image media", sort_mode=sortMode)
 		comp = self.getCurrentComp()
-		comp.Lock()
-		comp.StartUndo("Import Media")
 
-		result = self.wrapped_ImageImport(comp, state, importData, sortMode)
-
-		comp.EndUndo()
-		comp.Unlock()
+		with Helper.LOCK_UNDO_BLOCK(comp, "Import Media"):
+			result = self.wrapped_ImageImport(comp, state, importData, sortMode)
 
 		return result
 
@@ -2268,24 +2257,20 @@ class Prism_Fusion_Functions(object):
 		Returns:
 			The import result and whether the import proceeded.
 		'''
+
 		logger.debug("Importing USD tools", state_uid=UUID, update=update)
 		comp = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
 		if self.sm_checkCorrectComp(comp):
-			comp.Lock()
-			comp.StartUndo("Import USD")
+			with Helper.LOCK_UNDO_BLOCK(comp, "Import USD"):
+				flow.InsertBookmark("USD_Import")
+				result = self.wrapped_importUSD(origin, UUID, toolData, update)
 
-			flow.InsertBookmark("USD_Import")
-			result = self.wrapped_importUSD(origin, UUID, toolData, update)
+				bookmarks = flow.GetBookmarkList()
+				last_item = bookmarks.popitem()
+				flow.SetBookmarkList(bookmarks)
 
-			
-			bookmarks = flow.GetBookmarkList()
-			last_item = bookmarks.popitem()
-			flow.SetBookmarkList(bookmarks)
-			
-			comp.EndUndo()
-			comp.Unlock()
 		else:
 			logger.warning("ERROR: Unable to import USD")
 			return {"result": False, "doImport": False}
@@ -2307,6 +2292,7 @@ class Prism_Fusion_Functions(object):
 		Returns:
 			dict: Import result and whether the import proceeded.
 		'''
+		
 		comp = self.getCurrentComp()
 		importRes = False
 
@@ -2362,14 +2348,11 @@ class Prism_Fusion_Functions(object):
 			UUID: UID of the imported USD tool.
 		'''
 		comp = self.getCurrentComp()
+		
 		if self.sm_checkCorrectComp(comp):
-			comp.Lock()
-			comp.StartUndo("Create USD Scene")
+			with Helper.LOCK_UNDO_BLOCK(comp, "Create USD Scene"):
+				self.wrapped_createUsdScene(origin, UUID, comp)
 
-			self.wrapped_createUsdScene(origin, UUID, comp)
-
-			comp.EndUndo()
-			comp.Unlock()
 		else:
 			logger.warning("ERROR: Unable to create USD scene")
 
@@ -2409,14 +2392,9 @@ class Prism_Fusion_Functions(object):
 		comp = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
-		# comp.Lock()
-		comp.StartUndo("Create USD Material")
-
-		flow.InsertBookmark("USDmat_Import")
-		result = self.wrapped_createUsdMaterial(origin, UUID, texData, update)
-
-		comp.EndUndo()
-		# comp.Unlock()
+		with Helper.LOCK_UNDO_BLOCK(comp, "Create USD Material", lock=False):
+			flow.InsertBookmark("USDmat_Import")
+			result = self.wrapped_createUsdMaterial(origin, UUID, texData, update)
 
 		return result
 
@@ -2447,10 +2425,8 @@ class Prism_Fusion_Functions(object):
 				tool = Fus.getToolByUID(comp, UUID)
 				sData = Fus.getToolData(tool)
 				groupUID = sData["connectedNodes"]["Group"]
-				comp.Unlock()
 				Fus.setPassThrough(comp, nodeUID=groupUID, passThrough=True)
 				Fus.setPassThrough(comp, nodeUID=groupUID, passThrough=False)
-				comp.Lock()
 
 				return {"result": True, "doImport": True}
 			except:
@@ -2478,7 +2454,6 @@ class Prism_Fusion_Functions(object):
 		
 		except Exception as e:
 			logger.warning(f"ERROR: Unable to add uShader to Comp:\n{e}")
-			comp.Unlock()
 			return False
 
 		#	Handle textures
@@ -2505,7 +2480,6 @@ class Prism_Fusion_Functions(object):
 
 		except Exception as e:
 			logger.warning(f"ERROR: Unable to add uTextures to Comp:\n{e}")
-			comp.Unlock()
 			return False
 
 		#	Add connected tools to uShader Data
@@ -2583,7 +2557,6 @@ class Prism_Fusion_Functions(object):
 
 		except Exception as e:
 			logger.warning("ERROR: Failed to create group")
-			comp.Unlock()
 
 		#	Set the colorspace for textures
 		#	(have to do it at the end since it gets reset in the group creation)
@@ -2616,7 +2589,6 @@ class Prism_Fusion_Functions(object):
 
 				except:
 					logger.warning(f"ERROR: Not able to set Source ColorSpace for {tool.Name}.")
-					comp.Unlock()
 
 			#	Color Tools if Color Selected
 			if texData['toolColor'] != "Clear Color":
@@ -2643,14 +2615,9 @@ class Prism_Fusion_Functions(object):
 		comp = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
-		comp.Lock()
-		comp.StartUndo("Import USD MaterialX")	
-
-		flow.InsertBookmark("USDmatX_Import")
-		result = self.wrapped_createUsdMatX(origin, UUID, texData, update)
-
-		comp.EndUndo()
-		comp.Unlock()
+		with Helper.LOCK_UNDO_BLOCK(comp, "Import USD MaterialX"):
+			flow.InsertBookmark("USDmatX_Import")
+			result = self.wrapped_createUsdMatX(origin, UUID, texData, update)
 
 		return result
 
@@ -2722,14 +2689,9 @@ class Prism_Fusion_Functions(object):
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
 		if self.sm_checkCorrectComp(comp):
-			comp.Lock()
-			comp.StartUndo("Import 3D Object")
-
-			flow.InsertBookmark("3dObject_Import")
-			result = self.wrapped_import3dObject(origin, UUID, toolData, comp=comp, update=update)
-
-			comp.EndUndo()
-			comp.Unlock()
+			with Helper.LOCK_UNDO_BLOCK(comp, "Import 3D Object"):
+				flow.InsertBookmark("3dObject_Import")
+				result = self.wrapped_import3dObject(origin, UUID, toolData, comp=comp, update=update)
 		else:
 			logger.warning("ERROR: Unable to import 3d object")
 			return {"result": False, "doImport": False}
@@ -2818,13 +2780,8 @@ class Prism_Fusion_Functions(object):
 		'''
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
-			comp.Lock()
-			comp.StartUndo("Create 3D Scene")	
-
-			self.wrapped_create3dScene(origin, UUID)
-
-			comp.EndUndo()
-			comp.Unlock()
+			with Helper.LOCK_UNDO_BLOCK(comp, "Create 3D Scene"):
+				self.wrapped_create3dScene(origin, UUID)
 		else:
 			logger.warning("ERROR: Unable to create 3d scene")
 
@@ -2865,14 +2822,9 @@ class Prism_Fusion_Functions(object):
 
 		# Check that we are not importing in a comp different than the one we started the stateManager from
 		if self.sm_checkCorrectComp(comp):
-			comp.Lock()
-			comp.StartUndo("Import Legacy3D")
-
-			flow.InsertBookmark("3dImportBM") # Save where the view is at the time of import.
-			result:dict[str, bool] = self.wrapped_importLegacy3D(origin, UUID, nodeData, update)
-
-			comp.EndUndo()
-			comp.Unlock()
+			with Helper.LOCK_UNDO_BLOCK(comp, "Import Legacy3D"):
+				flow.InsertBookmark("3dImportBM") # Save where the view is at the time of import.
+				result:dict[str, bool] = self.wrapped_importLegacy3D(origin, UUID, nodeData, update)
 		else:
 			logger.warning("ERROR: Unable to import 3D Scene")
 			return {"result": False, "doImport": False}
@@ -3996,11 +3948,8 @@ path = r\"%s\"
 			The wrapped group render result.
 		'''
 		comp = self.getCurrentComp()
-		comp.Lock()
-
-		result = self.wrapped_render_startLocalGroupRender(origin, rSettings, comp)
-
-		comp.Unlock()
+		with Helper.LOCK_UNDO_BLOCK(comp):
+			result = self.wrapped_render_startLocalGroupRender(origin, rSettings, comp)
 
 		return result
 
@@ -4161,11 +4110,8 @@ path = r\"%s\"
 		'''
 		logger.debug("Submitting render group to farm")
 		comp = self.getCurrentComp()
-		comp.Lock()
-
-		result = self.wrapped_render_startFarmGroupRender(origin, farmPlugin, rSettings, comp)		
-
-		comp.Unlock()
+		with Helper.LOCK_UNDO_BLOCK(comp):
+			result = self.wrapped_render_startFarmGroupRender(origin, farmPlugin, rSettings, comp)
 
 		return result
 
@@ -4485,9 +4431,8 @@ path = r\"%s\"
 			stateUID (str): UID of the state whose tools should be removed.
 		'''
 		comp:Composition_ = self.getCurrentComp()
-		comp.StartUndo("delete Legacy3D Nodes")
-		Fus3d.deleteTools(comp, stateUID)
-		comp.EndUndo()
+		with Helper.LOCK_UNDO_BLOCK(comp, "delete Legacy3D Nodes", lock=False):
+			Fus3d.deleteTools(comp, stateUID)
 
 
 

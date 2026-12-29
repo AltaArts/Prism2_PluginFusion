@@ -50,7 +50,7 @@
 import os
 import sys
 import json
-from Prism_Fusion_Logger import getLogger
+from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
 
 from qtpy.QtCore import *
 from qtpy.QtGui import *
@@ -61,7 +61,6 @@ from PrismUtils.Decorators import err_catcher
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
 if TYPE_CHECKING:
     from PrismCore import PrismCore
     from ProjectScripts.StateManager import StateManager
@@ -70,6 +69,7 @@ else:
     Composition_ = Any
     FlowView_ = Any
 
+from Prism_Fusion_Logger import getLogger
 logger = getLogger("RENDER GROUP")
 
 scriptDir = os.path.dirname(os.path.dirname(__file__))

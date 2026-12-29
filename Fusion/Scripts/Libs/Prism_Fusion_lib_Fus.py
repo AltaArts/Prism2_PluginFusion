@@ -52,7 +52,6 @@
 
 import os
 import re
-from Prism_Fusion_Logger import getLogger
 
 import Libs.Prism_Fusion_lib_Helper as Helper
 
@@ -74,6 +73,8 @@ Color = int
 UUID = str
 Toolname = str
 
+
+from Prism_Fusion_Logger import getLogger
 logger = getLogger("LIB FUSION")
 
 
@@ -1850,9 +1851,8 @@ def getEXRLayers(comp: Composition_, filepath: str) -> list[Any]:
 
     try:
         #   Create Temp Loader 
-        comp.Lock()
-        tempLoader = addTool(comp, "Loader", xPos=0, yPos=0)
-        comp.Unlock()
+        with Helper.LOCK_UNDO_BLOCK(comp):
+            tempLoader = addTool(comp, "Loader", xPos=0, yPos=0)
 
         if not tempLoader:
             return []

@@ -49,19 +49,17 @@
 
 ##  THIS IS A LIBRARY FOR 3D FUNCTIONS FOR THE FUSION PRISM PLUGIN  ##
 	
-import pyautogui
 import time
-from Prism_Fusion_Logger import getLogger
+import pyautogui
+from typing import TYPE_CHECKING, Any, Literal, Any
+
 import BlackmagicFusion as bmd
-# import os
-# import pyperclip
 
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
 from PrismUtils.Decorators import err_catcher as err_catcher
 
-from typing import TYPE_CHECKING, Any, Literal, Any
 if TYPE_CHECKING:
     from StateManagerNodes.fus_Legacy3D_Import import Legacy3D_ImportClass
 else:
@@ -72,7 +70,9 @@ else:
     Legacy3D_ImportClass = Any
     Input_ = Any
     Output_ = Any
-	
+
+    
+from Prism_Fusion_Logger import getLogger
 logger = getLogger("LIB 3D")
 
 

@@ -53,13 +53,12 @@
 import os
 import sys
 import re
-from typing import Union, Dict, Tuple, Any, Any
-from Prism_Fusion_Logger import getLogger
 from datetime import datetime
 import uuid
 import hashlib
 from ctypes import WinDLL
-from typing import TYPE_CHECKING
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Union, Dict, Tuple, Any, Any
 
 if TYPE_CHECKING:
 	from PrismCore import PrismCore
@@ -75,7 +74,45 @@ Color = int
 UUID = str
 Toolname = str
 
+
+from Prism_Fusion_Logger import getLogger
 logger = getLogger("LIB HELPER")
+
+
+#################################
+######   COMP CONTEXTS   ########
+
+@contextmanager
+def LOCK_UNDO_BLOCK(comp: Any, undoName: str=None, lock: bool=True):
+    '''Lock a composition and/or group edits into a Fusion undo action.
+
+    This takes place of Fusion StartUndo/EndUndo & comp.Lock()/Unlock() blocks.
+
+    Omit undoName for a lock-only block, or set lock=False for an undo-only
+    block. An exception closes the undo group but leaves its edits undoable.
+    Undo groups are not detected or coalesced when nested.
+
+    Args:
+        comp: Fusion composition to lock and/or edit.
+        undoName (str or None): Name of the undo action.
+        lock (bool): Lock the composition for the duration of the block.
+
+    Yields:
+        None.
+    '''
+    if lock:
+        comp.Lock()
+    try:
+        if undoName is not None:
+            comp.StartUndo(undoName)
+        try:
+            yield
+        finally:
+            if undoName is not None:
+                comp.EndUndo()
+    finally:
+        if lock:
+            comp.Unlock()
 
 
 #################################

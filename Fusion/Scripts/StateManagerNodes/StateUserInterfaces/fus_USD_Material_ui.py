@@ -11,9 +11,10 @@
 from qtpy.QtCore import *  # type: ignore
 from qtpy.QtGui import *  # type: ignore
 from qtpy.QtWidgets import *  # type: ignore
+from typing import Any
 
 class Ui_wg_USD_Material(object):
-    def setupUi(self, wg_USD_Material):
+    def setupUi(self, wg_USD_Material: Any) -> None:
         if not wg_USD_Material.objectName():
             wg_USD_Material.setObjectName(u"wg_USD_Material")
         wg_USD_Material.resize(340, 795)
@@ -200,7 +201,7 @@ class Ui_wg_USD_Material(object):
         QMetaObject.connectSlotsByName(wg_USD_Material)
     # setupUi
 
-    def retranslateUi(self, wg_USD_Material):
+    def retranslateUi(self, wg_USD_Material: Any) -> None:
         wg_USD_Material.setWindowTitle(QCoreApplication.translate("wg_USD_Material", u"USD_Material", None))
         self.l_name.setText(QCoreApplication.translate("wg_USD_Material", u"State name:", None))
         self.l_class.setText(QCoreApplication.translate("wg_USD_Material", u"USD Material", None))

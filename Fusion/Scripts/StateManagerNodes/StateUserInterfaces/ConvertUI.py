@@ -3,11 +3,12 @@ import subprocess
 import os
 import time
 import sys
+from typing import Any
 
 pyside6uic_path = os.path.normpath(r"C:\Users\mhartist\AppData\Local\Programs\Python\Python310\Scripts\pyside6-uic.exe")
 
 
-def replace_pyside6_with_qtpy(file_path):
+def replace_pyside6_with_qtpy(file_path: str) -> None:
 	if not os.path.exists(file_path):
 		print(f"File not found: {file_path}")
 		return
@@ -29,7 +30,7 @@ def replace_pyside6_with_qtpy(file_path):
 		print(f"An error occurred: {e}")
 
 
-def convert_ui_to_py(ui_file):
+def convert_ui_to_py(ui_file: str) -> Any:
 	base_name, _ = os.path.splitext(ui_file)
 	py_file = f"{base_name}_ui.py"
 	subprocess.run([pyside6uic_path, "--star-imports",  ui_file, "-o", py_file])

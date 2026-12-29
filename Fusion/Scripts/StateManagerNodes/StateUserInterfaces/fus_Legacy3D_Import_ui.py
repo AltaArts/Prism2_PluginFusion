@@ -13,7 +13,7 @@ from qtpy.QtGui import *  # type: ignore
 from qtpy.QtWidgets import *  # type: ignore
 
 class Ui_wg_Legacy3D_Import(object):
-    def setupUi(self, wg_Legacy3D_Import):
+    def setupUi(self, wg_Legacy3D_Import: int) -> None:
         if not wg_Legacy3D_Import.objectName():
             wg_Legacy3D_Import.setObjectName(u"wg_Legacy3D_Import")
         wg_Legacy3D_Import.resize(423, 668)
@@ -247,7 +247,7 @@ class Ui_wg_Legacy3D_Import(object):
         QMetaObject.connectSlotsByName(wg_Legacy3D_Import)
     # setupUi
 
-    def retranslateUi(self, wg_Legacy3D_Import):
+    def retranslateUi(self, wg_Legacy3D_Import: int) -> None:
         wg_Legacy3D_Import.setWindowTitle(QCoreApplication.translate("wg_Legacy3D_Import", u"ImportFile", None))
         self.l_name.setText(QCoreApplication.translate("wg_Legacy3D_Import", u"State name:", None))
         self.l_class.setText(QCoreApplication.translate("wg_Legacy3D_Import", u"Legacy3D_Import", None))

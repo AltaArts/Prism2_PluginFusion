@@ -22,7 +22,7 @@ Prism functions are accessed through the Prism menu in the top bar of Fusion Stu
 
 - **Settings:**  Launches the Prism Settings window.
 
-- **RESET PRISM:**  will restart/reload the Prism Functions inside of Fusion, and can be used if there are any glitches with Prism while Fusion is open.  This can also be used to start Prism if the startup dialogue was not used when Fusion was opened.
+- **RESET PRISM:** restarts the external Prism process if there are glitches, or starts it when Prism was not started with Fusion.
 
 <br/>
 

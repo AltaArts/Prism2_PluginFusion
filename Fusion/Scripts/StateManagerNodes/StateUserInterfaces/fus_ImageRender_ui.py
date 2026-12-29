@@ -13,7 +13,7 @@ from qtpy.QtGui import *  # type: ignore
 from qtpy.QtWidgets import *  # type: ignore
 
 class Ui_wg_ImageRender(object):
-    def setupUi(self, wg_ImageRender):
+    def setupUi(self, wg_ImageRender: bool) -> None:
         if not wg_ImageRender.objectName():
             wg_ImageRender.setObjectName(u"wg_ImageRender")
         wg_ImageRender.resize(497, 996)
@@ -770,7 +770,7 @@ class Ui_wg_ImageRender(object):
         QMetaObject.connectSlotsByName(wg_ImageRender)
     # setupUi
 
-    def retranslateUi(self, wg_ImageRender):
+    def retranslateUi(self, wg_ImageRender: bool) -> None:
         wg_ImageRender.setWindowTitle(QCoreApplication.translate("wg_ImageRender", u"Image Render", None))
         self.l_name.setText(QCoreApplication.translate("wg_ImageRender", u"Name:", None))
         self.l_class.setText(QCoreApplication.translate("wg_ImageRender", u"ImageRender", None))

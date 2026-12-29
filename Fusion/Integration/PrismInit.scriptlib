@@ -46,6 +46,7 @@
 --
 -- ###########################################################################
 
+-- Initialize the Prism session according to the configured startup mode.
 
 fusion = bmd.scriptapp("Fusion")
 
@@ -54,29 +55,11 @@ local function isRenderNode()
     return fusion:GetAttrs("FUSIONB_IsRenderNode")
 end
 
--- Check if already executed using a session identifier
-local sessionKey = "PrismStartupExecuted_" .. os.time()
-
-if fusion:GetData(sessionKey) then
-    print("[Prism] Startup already executed. Skipping.")
-    return
-end
-
--- Check if a Comp is already open
-local currentComp = fusion:GetCurrentComp()
-if currentComp then
-    print("[Prism] A Comp is already open. Skipping Startup.")
-    return
-end
-
--- Delay setting the flag to avoid premature triggers
-print("[Prism] Executioning startup.")
-
 -- Execute Startup
 if not isRenderNode() then
     -- Define paths for config file and scripts
     local configPath = fusion:MapPath("Scripts:PrismAutostart.config")
-    local resetScriptPath = fusion:MapPath("Scripts:Prism/ResetPrism.py")
+    local startScriptPath = fusion:MapPath("Scripts:Prism/Prism_Menu.py")
     local promptScriptPath = fusion:MapPath("Scripts:Prism/startupDialog.py")
 
     -- Function to read the config file
@@ -97,17 +80,13 @@ if not isRenderNode() then
     local configContent = readConfig()
     local startMode = configContent and configContent:match("autoStart:%s*(%w+)")
 
-    -- Set the execution flag after logic begins
-    fusion:SetData(sessionKey, true)
-
     -- Determine the action based on startMode
     if startMode == "automatic" then
-        -- Run ResetPrism.py
-        if bmd.fileexists(resetScriptPath) then
+        if bmd.fileexists(startScriptPath) then
             print("[Prism] Starting Prism in Automatic mode")
-            fusion:RunScript(resetScriptPath, {scriptlib = true})
+            fusion:RunScript(startScriptPath, {prismAction = "start"})
         else
-            print("[Prism Error] Can't find file: " .. resetScriptPath)
+            print("[Prism Error] Can't find file: " .. startScriptPath)
         end
     elseif startMode == "prompt" then
         -- Run startupDialog.py
@@ -118,8 +97,13 @@ if not isRenderNode() then
             print("[Prism Error] Can't find file: " .. promptScriptPath)
         end
     elseif startMode == "manual" then
-        -- Do nothing
+        -- Record the Fusion session without starting the Prism host.
         print("[Prism] Starting Prism in Manual mode.")
+        if bmd.fileexists(startScriptPath) then
+            fusion:RunScript(startScriptPath, {prismAction = "session"})
+        else
+            print("[Prism Error] Can't find file: " .. startScriptPath)
+        end
     else
         print("[Prism Error] Invalid start mode in config file: " .. tostring(startMode))
     end

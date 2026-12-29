@@ -48,7 +48,7 @@
 
 
 import os
-import logging
+from Prism_Fusion_Logger import getLogger
 
 from qtpy.QtCore import *
 from qtpy.QtGui import *
@@ -59,21 +59,29 @@ from PrismUtils.Decorators import err_catcher
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple
+from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
 if TYPE_CHECKING:
-    pass
+    from PrismCore import PrismCore
+    from ProjectScripts.StateManager import StateManager
 else:
     Tool_ = Any
     Composition_ = Any
     FlowView_ = Any
 
-logger = logging.getLogger(__name__)
+logger = getLogger("OBJECT 3D IMPORT")
 
 scriptDir = os.path.dirname(os.path.dirname(__file__))
 STATE_ICON = os.path.join(scriptDir, "Icons", "Geo.png")
 
 
 class Object3d_ImportClass(object):
+    '''Manage 3D object imports and their associated Fusion tools.
+
+    API:
+        setup initializes the state; importObject imports or updates the asset.
+        getStateProps provides the data saved by the State Manager.
+    '''
+
     className = "Object3d_Import"
     listType = "Import"
     stateCategories = {"Import3d": [{"label": className, "stateType": className}]}
@@ -81,15 +89,31 @@ class Object3d_ImportClass(object):
     @err_catcher(name=__name__)
     def setup(
         self,
-        state,
-        core,
-        stateManager,
-        node=None,
-        importPath=None,
-        stateData=None,
-        openProductsBrowser=True,
-        settings=None,
-    ):
+        state: Any,
+        core: 'PrismCore',
+        stateManager: 'StateManager',
+        node: Any=None,
+        importPath: Optional[str]=None,
+        stateData: Optional[dict[str, Any]]=None,
+        openProductsBrowser: bool=True,
+        settings: Optional[dict[str, Any]]=None,
+    ) -> Optional[bool]:
+        '''Initialize the 3D object import state and restore or import an asset.
+
+        Args:
+            state: State Manager tree item.
+            core: Prism core instance.
+            stateManager: Owning State Manager.
+            node: Optional Fusion node supplied by Prism.
+            importPath (str): Optional asset path to import.
+            stateData (dict): Previously saved state settings, if present.
+            openProductsBrowser (bool): Allow selecting an asset during setup.
+            settings (dict): Optional settings supplied for the import.
+
+        Returns:
+            bool or None: False if initialization is cancelled or fails; otherwise None.
+        '''
+        logger.debug("Initializing 3D object import", path=importPath, restored=stateData is not None)
         
         self.state = state
         self.stateMode = "Object3d_Import"                           #   TODO  Handle setting stateMode for the UI label.
@@ -181,13 +205,23 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setStateMode(self, stateMode):
+    def setStateMode(self, stateMode: str):
+        '''Set the state mode and update its UI label.
+
+        Args:
+            stateMode (str): Mode to display and save with the state.
+        '''
         self.stateMode = stateMode
         self.l_class.setText(stateMode)
 
 
     @err_catcher(name=__name__)
-    def requestImportPaths(self):
+    def requestImportPaths(self) -> Any:
+        '''Open the Product Browser and return its selected path in a list.
+
+        Returns:
+            list: The path selected in the Product Browser.
+        '''
         #   Calls the Prism Library window as per Prism settings from callback in Librries plugin
 
         # DISABLED - So will always open ProjectBrowser->Products tab
@@ -213,7 +247,12 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def loadData(self, data):
+    def loadData(self, data: Any):
+        '''Restore saved state settings and notify Prism that they were loaded.
+
+        Args:
+            data (dict): Saved state properties.
+        '''
         if "statename" in data:
             self.e_name.setText(data["statename"])
         if "stateUID" in data:
@@ -241,6 +280,7 @@ class Object3d_ImportClass(object):
 
     @err_catcher(name=__name__)
     def connectEvents(self):
+        '''Connect the state controls to their handlers and save callbacks.'''
         self.e_name.textChanged.connect(self.nameChanged)
         self.e_name.editingFinished.connect(self.stateManager.saveStatesToScene)
         #   This is the "Browse" button
@@ -257,6 +297,7 @@ class Object3d_ImportClass(object):
 
     @err_catcher(name=__name__)
     def populateTaskColorCombo(self):
+        '''Populate the task color selector with Fusion's configured colors.'''
         #   Clear existing items
         self.cb_taskColor.clear()
 
@@ -274,7 +315,12 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def nameChanged(self, text=None):
+    def nameChanged(self, text: Optional[str]=None):
+        '''Resolve the state name template and save the updated state.
+
+        Args:
+            text (str): Text supplied by the UI signal; the editor is read directly.
+        '''
         text = self.e_name.text()
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         if cacheData.get("type") == "asset":
@@ -319,13 +365,15 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getSortKey(self):
+    def getSortKey(self) -> Any:
+        '''Return the product name from the current import path, if available.'''
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         return cacheData.get("product")
 
 
     @err_catcher(name=__name__)
     def browse(self):
+        '''Choose a product and update the import when a path is selected.'''
         import ProductBrowser
 
         ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
@@ -341,7 +389,12 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def openFolder(self, pos):
+    def openFolder(self, pos: Any):
+        '''Open the current import's folder from the browse button menu.
+
+        Args:
+            pos: Context-menu position supplied by the UI signal.
+        '''
         path = self.getImportPath()
         if os.path.isfile(path):
             path = os.path.dirname(path)
@@ -350,7 +403,8 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getImportPath(self):
+    def getImportPath(self) -> Any:
+        '''Return the normalized import path, or an empty string if unset.'''
         path = getattr(self, "importPath", "")
         if path:
             path = os.path.normpath(path)
@@ -359,7 +413,12 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setImportPath(self, path):
+    def setImportPath(self, path: str):
+        '''Store the import path and update the state UI and saved data.
+
+        Args:
+            path (str): Path to the imported product file.
+        '''
         self.importPath = path
         self.w_currentVersion.setToolTip(path)
         self.stateManager.saveImports()
@@ -368,14 +427,27 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def isShotCam(self, path=None):
+    def isShotCam(self, path: Optional[str]=None) -> bool:
+        '''Check whether a path identifies an Alembic shot camera.
+
+        Args:
+            path (str): Path to check; defaults to the current import path.
+
+        Returns:
+            bool: True if the path matches the shot camera convention.
+        '''
         if not path:
             path = self.getImportPath()
         return path.endswith(".abc") and "/_ShotCam/" in path
 
 
     @err_catcher(name=__name__)
-    def autoUpdateChanged(self, checked):
+    def autoUpdateChanged(self, checked: bool):
+        '''Update version controls and import the latest version when enabled.
+
+        Args:
+            checked (bool): Whether automatic updates are enabled.
+        '''
         self.w_latestVersion.setVisible(not checked)
         self.w_importLatest.setVisible(not checked)
 
@@ -390,7 +462,15 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def runSanityChecks(self, cachePath):
+    def runSanityChecks(self, cachePath: str) -> bool:
+        '''Run the checks enabled by the application plugin before import.
+
+        Args:
+            cachePath (str): Path to the product file being imported.
+
+        Returns:
+            bool: False if a check rejects the import; otherwise True.
+        '''
         result = True
 
         if getattr(self.core.appPlugin, "hasFrameRange", True):
@@ -403,7 +483,15 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def checkFrameRange(self, cachePath):
+    def checkFrameRange(self, cachePath: str) -> bool:
+        '''Ask whether to continue when the import and scene FPS differ.
+
+        Args:
+            cachePath (str): Path used to locate the import's version info.
+
+        Returns:
+            bool: False if the user cancels; otherwise True.
+        '''
         versionInfoPath = self.core.getVersioninfoPath(
             self.core.products.getVersionInfoPathFromProductFilepath(cachePath)
         )
@@ -432,7 +520,18 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def importObject(self, update=False, path=None, settings=None):
+    def importObject(self, update: bool=False, path: Optional[str]=None, settings: Optional[dict[str, Any]]=None) -> Any:
+        '''Import or update the object and save the resulting state.
+
+        Args:
+            update (bool): Update the existing import rather than create a UID.
+            path (str): Product file to import; defaults to the saved path.
+            settings (dict): Optional settings supplied by Prism.
+
+        Returns:
+            The import result, or None if the import is cancelled or cannot proceed.
+        '''
+        logger.debug("Importing 3D object", path=path, update=update)
 
         if not update:
             self.stateUID = Helper.createUUID()
@@ -531,7 +630,13 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def importLatest(self, refreshUi=True, selectedStates=True):
+    def importLatest(self, refreshUi: bool=True, selectedStates: bool=True):
+        '''Import the latest product version, optionally for selected states.
+
+        Args:
+            refreshUi (bool): Refresh this state's UI before importing.
+            selectedStates (bool): Apply the update to other selected states.
+        '''
         if refreshUi:
             self.updateUi()
 
@@ -561,7 +666,13 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def checkLatestVersion(self):
+    def checkLatestVersion(self) -> tuple[Any, ...]:
+        '''Get the current and latest version information for the import.
+
+        Returns:
+            tuple: Current and latest version dictionaries; the latter is empty
+                when no latest version is found.
+        '''
         path = self.getImportPath()
         curVersionName = self.core.products.getVersionFromFilepath(path) or ""
         curVersionData = {"version": curVersionName, "path": path}
@@ -575,7 +686,12 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setToolColor(self, color):
+    def setToolColor(self, color: str):
+        '''Apply a configured task color to the tools belonging to this state.
+
+        Args:
+            color (str): Name of a color in the Fusion tools color dictionary.
+        '''
         comp = self.fuseFuncts.getCurrentComp()
         
         #   Get rgb color from dict
@@ -595,12 +711,14 @@ class Object3d_ImportClass(object):
     #   Centers Flow View on Tool
     @err_catcher(name=__name__)
     def focusView(self):
+        '''Focus the Fusion flow view on this state's tool.'''
         self.fuseFuncts.sm_view_FocusStateTool(self.stateUID)
 
 
     #   Creates simple 3d Scene with Merge3d and Renderer3d
     @err_catcher(name=__name__)
     def create3dScene(self):
+        '''Create a basic 3D scene for the import outside standalone mode.'''
         if self.stateManager.standalone:
             return
 
@@ -608,7 +726,12 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setStateColor(self, status):
+    def setStateColor(self, status: str):
+        '''Set the import state's status color and repaint the state tree.
+
+        Args:
+            status (str): Status name, such as "ok", "warning", or "error".
+        '''
         if status == "ok":
             statusColor = QColor(0, 130, 0)
         elif status == "warning":
@@ -624,6 +747,7 @@ class Object3d_ImportClass(object):
 
     @err_catcher(name=__name__)
     def updateUi(self):
+        '''Refresh version labels, update controls, and the state status.'''
         versions = self.checkLatestVersion()
         if versions:
             curVersion, latestVersion = versions
@@ -686,7 +810,12 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def preDelete(self, item=None):
+    def preDelete(self, item: Any=None):
+        '''Offer to remove the associated Fusion tool before deleting the state.
+
+        Args:
+            item: State item supplied by the deletion callback, if any.
+        '''
         comp = self.fuseFuncts.getCurrentComp()
 
         try:
@@ -715,7 +844,8 @@ class Object3d_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getStateProps(self):
+    def getStateProps(self) -> dict[str, Any]:
+        '''Return the state properties saved by the State Manager.'''
         return {
             "statename": self.e_name.text(),
             "stateUID": self.stateUID,

@@ -13,7 +13,7 @@ from qtpy.QtGui import *  # type: ignore
 from qtpy.QtWidgets import *  # type: ignore
 
 class Ui_wg_USD_Import(object):
-    def setupUi(self, wg_USD_Import):
+    def setupUi(self, wg_USD_Import: int) -> None:
         if not wg_USD_Import.objectName():
             wg_USD_Import.setObjectName(u"wg_USD_Import")
         wg_USD_Import.resize(340, 600)
@@ -235,7 +235,7 @@ class Ui_wg_USD_Import(object):
         QMetaObject.connectSlotsByName(wg_USD_Import)
     # setupUi
 
-    def retranslateUi(self, wg_USD_Import):
+    def retranslateUi(self, wg_USD_Import: int) -> None:
         wg_USD_Import.setWindowTitle(QCoreApplication.translate("wg_USD_Import", u"USD Import", None))
         self.l_name.setText(QCoreApplication.translate("wg_USD_Import", u"State name:", None))
         self.l_class.setText(QCoreApplication.translate("wg_USD_Import", u"Import USD", None))

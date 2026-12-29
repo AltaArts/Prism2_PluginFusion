@@ -13,7 +13,7 @@ from qtpy.QtGui import *  # type: ignore
 from qtpy.QtWidgets import *  # type: ignore
 
 class Ui_wg_Object3d_Import(object):
-    def setupUi(self, wg_Object3d_Import):
+    def setupUi(self, wg_Object3d_Import: int) -> None:
         if not wg_Object3d_Import.objectName():
             wg_Object3d_Import.setObjectName(u"wg_Object3d_Import")
         wg_Object3d_Import.resize(340, 600)
@@ -240,7 +240,7 @@ class Ui_wg_Object3d_Import(object):
         QMetaObject.connectSlotsByName(wg_Object3d_Import)
     # setupUi
 
-    def retranslateUi(self, wg_Object3d_Import):
+    def retranslateUi(self, wg_Object3d_Import: int) -> None:
         wg_Object3d_Import.setWindowTitle(QCoreApplication.translate("wg_Object3d_Import", u"Object3d Import", None))
         self.l_name.setText(QCoreApplication.translate("wg_Object3d_Import", u"State name:", None))
         self.l_class.setText(QCoreApplication.translate("wg_Object3d_Import", u"Import 3D", None))

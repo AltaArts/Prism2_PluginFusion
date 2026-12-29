@@ -48,9 +48,7 @@
 
 
 import os
-import logging
 import sys
-import time
 
 # Add parent directories to Python path
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -60,9 +58,10 @@ sys.path.append(scripts_dir)
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple
+from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
 if TYPE_CHECKING:
-    pass
+    from PrismCore import PrismCore
+    from ProjectScripts.StateManager import StateManager
 else:
     Tool_ = Any
     Composition_ = Any
@@ -77,11 +76,20 @@ from qtpy.QtWidgets import *
 
 from PrismUtils.Decorators import err_catcher
 
-logger = logging.getLogger(__name__)
+
+from Prism_Fusion_Logger import getLogger
+logger = getLogger("LEGACY 3D IMPORT")
 
 
 
 class Legacy3D_ImportClass(object):
+    '''Manage legacy 3D imports and their associated Fusion tools.
+
+    API:
+        setup initializes the state; importObject imports or updates the asset.
+        getStateProps provides the data saved by the State Manager.
+    '''
+
     className = "Legacy3D_Import"
     listType = "Import"
     stateCategories = {"Import3d": [{"label": className, "stateType": className}]}
@@ -89,18 +97,35 @@ class Legacy3D_ImportClass(object):
     @err_catcher(name=__name__)
     def setup(
         self,
-        state,
-        core,
-        stateManager,
-        node=None,
-        importPath=None,
-        stateData=None,
-        openProductsBrowser=True,
-        settings=None,
-    ):
+        state: Any,
+        core: 'PrismCore',
+        stateManager: 'StateManager',
+        node: Any=None,
+        importPath: Optional[str]=None,
+        stateData: Optional[dict[str, Any]]=None,
+        openProductsBrowser: bool=True,
+        settings: Optional[dict[str, Any]]=None,
+    ) -> Optional[bool]:
+        '''Initialize the legacy 3D import state and restore or import an asset.
+
+        Args:
+            state: State Manager tree item.
+            core: Prism core instance.
+            stateManager: Owning State Manager.
+            node: Optional Fusion node supplied by Prism.
+            importPath (str): Optional asset path to import.
+            stateData (dict): Previously saved state settings, if present.
+            openProductsBrowser (bool): Allow selecting an asset during setup.
+            settings (dict): Optional settings supplied for the import.
+
+        Returns:
+            bool or None: False if initialization is cancelled or fails; otherwise None.
+        '''
+
+        logger.debug("Initializing legacy 3D import", path=importPath, restored=stateData is not None)
         
         self.state = state
-        self.stateMode = "Legacy3D_Import"                          #   TODO  Handle setting stateMode for the UI label.
+        self.stateMode = "Legacy3D_Import"
 
         self.core = core
         self.stateManager = stateManager
@@ -188,14 +213,25 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setStateMode(self, stateMode):
+    def setStateMode(self, stateMode: str):
+        '''Set the state mode for the import node and update the UI label.
+        
+        Args:
+            stateMode (str): The state mode to set for the import node.
+      '''
         self.stateMode = stateMode
         self.l_class.setText(stateMode)
 
 
     @err_catcher(name=__name__)
-    def requestImportPaths(self):
-        #   Calls the Prism Library window as per Prism settings from callback in Librries plugin
+    def requestImportPaths(self) -> str:
+        '''Request import paths from the user.
+
+        Returns:
+            str: The import paths selected by the user.
+        '''
+
+        #   Calls the Prism Library window as per Prism settings from callback in Libraries plugin
 
         # DISABLED - So will always open ProjectBrowser->Products tab
         #   vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
@@ -220,7 +256,14 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def loadData(self, data):
+    def loadData(self, data:dict):
+        '''Load data into the import node.
+
+        Args:
+            data (dict): The data to load into the import node.
+
+        '''
+
         if "statename" in data:
             self.e_name.setText(data["statename"])
         if "stateUID" in data:
@@ -248,6 +291,8 @@ class Legacy3D_ImportClass(object):
 
     @err_catcher(name=__name__)
     def connectEvents(self):
+        '''Connect UI events to their respective handlers.'''
+
         self.e_name.textChanged.connect(self.nameChanged)
         self.e_name.editingFinished.connect(self.stateManager.saveStatesToScene)
         #   This is the "Browse" button
@@ -264,6 +309,8 @@ class Legacy3D_ImportClass(object):
 
     @err_catcher(name=__name__)
     def populateTaskColorCombo(self):
+        '''Populate the task color combo box with available colors.'''
+
         #   Clear existing items
         self.cb_taskColor.clear()
 
@@ -281,7 +328,14 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setTaskColor(self, color):
+    def setTaskColor(self, color:str):
+        '''Set the task color for the import node.
+
+        Args:
+            color (str): The name of the color to set.
+
+        '''
+
         #   Get rgb color from dict
         colorRGB = self.fuseFuncts.fusionToolsColorsDict[color]
         #   Color tool
@@ -292,7 +346,13 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def nameChanged(self, text=None):
+    def nameChanged(self, text:str=None):
+        '''Handle changes to the name field.
+
+        Args:
+            text (Optional[str]): The new text for the name field.
+
+        '''
         text = self.e_name.text()
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         if cacheData.get("type") == "asset":
@@ -337,13 +397,21 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getSortKey(self):
+    def getSortKey(self) -> str:
+        '''Get the sort key for the import node.
+
+        Returns:
+            str: The sort key based on the cache data.
+
+        '''
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         return cacheData.get("product")
 
 
     @err_catcher(name=__name__)
     def browse(self):
+        '''Open the product browser to select an import path.'''
+
         import ProductBrowser
 
         ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
@@ -359,7 +427,13 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def openFolder(self, pos):
+    def openFolder(self, pos: Any):
+        '''Open the folder containing the import path.
+
+        Args:
+            pos (Any): The position where the context menu was triggered.
+
+        '''
         path = self.getImportPath()
         if os.path.isfile(path):
             path = os.path.dirname(path)
@@ -368,7 +442,14 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getImportPath(self):
+    def getImportPath(self) -> str:
+        '''Get the current import path.
+
+        Returns:
+            str: The normalized import path.
+
+        '''
+
         path = getattr(self, "importPath", "")
         if path:
             path = os.path.normpath(path)
@@ -377,7 +458,14 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setImportPath(self, path):
+    def setImportPath(self, path: str):
+        '''Set the import path for the node.
+
+        Args:
+            path (str): The import path to set.
+
+        '''
+
         self.importPath = path
         self.w_currentVersion.setToolTip(path)
         self.stateManager.saveImports()
@@ -386,14 +474,30 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def isShotCam(self, path=None):
+    def isShotCam(self, path: str=None) -> bool:
+        '''Check if the given path corresponds to a shot camera.
+
+        Args:
+            path (Optional[str]): The path to check. If None, the current import path is used.
+
+        Returns:
+            bool: True if the path is a shot camera, False otherwise.
+
+        '''
+
         if not path:
             path = self.getImportPath()
         return path.endswith(".abc") and "/_ShotCam/" in path
 
 
     @err_catcher(name=__name__)
-    def autoUpdateChanged(self, checked):
+    def autoUpdateChanged(self, checked: bool):
+        '''Handle changes to the auto-update checkbox.
+
+        Args:
+            checked (bool): Whether the auto-update checkbox is checked.
+
+        '''
         self.w_latestVersion.setVisible(not checked)
         self.w_importLatest.setVisible(not checked)
 
@@ -408,7 +512,16 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def runSanityChecks(self, cachePath):
+    def runSanityChecks(self, cachePath: str) -> bool:
+        '''Run sanity checks on the given cache path.
+
+        Args:
+            cachePath (str): The path to the cache file.
+
+        Returns:
+            bool: True if all sanity checks pass, False otherwise.
+
+        '''
         result = True
 
         if getattr(self.core.appPlugin, "hasFrameRange", True):
@@ -421,7 +534,16 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def checkFrameRange(self, cachePath):
+    def checkFrameRange(self, cachePath: str) -> bool:
+        '''Check if the frame range of the import matches the current scene.
+
+        Args:
+            cachePath (str): The path to the cache file.
+
+        Returns:
+            bool: True if the frame range matches or is not applicable, False otherwise.
+
+        '''
         versionInfoPath = self.core.getVersioninfoPath(
             self.core.products.getVersionInfoPathFromProductFilepath(cachePath)
         )
@@ -450,7 +572,20 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def importObject(self, update=False, path=None, settings=None):
+    def importObject(self, update:bool=False, path:str=None, settings:dict=None) -> Any:
+        '''Import a legacy 3D object into the scene.
+
+        Args:
+            update (bool): Whether this is an update of an existing import.
+            path (Optional[str]): The path to the import file. If None, the current import path is used.
+            settings (Optional[dict[str, Any]]): Additional settings for the import.
+
+        Returns:
+            Any: The result of the import operation.
+
+        '''
+
+        logger.debug("Importing legacy 3D object", path=path, update=update)
 
         if not update:
             self.stateUID = Helper.createUUID()
@@ -486,7 +621,6 @@ class Legacy3D_ImportClass(object):
         if not result:
             return
 
-        
         #   Get file extension
         _, extension = os.path.splitext(impFileName)
 
@@ -558,7 +692,15 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def importLatest(self, refreshUi=True, selectedStates=True):
+    def importLatest(self, refreshUi:bool=True, selectedStates:bool=True):
+        '''Import the latest version of the object.
+
+        Args:
+            refreshUi (bool): Whether to refresh the UI before importing.
+            selectedStates (bool): Whether to import for selected states only.
+
+        '''
+
         if refreshUi:
             self.updateUi()
 
@@ -591,7 +733,14 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def checkLatestVersion(self):
+    def checkLatestVersion(self) -> tuple:
+        '''Check the current and latest version of the import.
+
+        Returns:
+            tuple[dict, dict]: A tuple containing the current version data and the latest version data.
+
+        '''
+
         path = self.getImportPath()
         curVersionName = self.core.products.getVersionFromFilepath(path) or ""
         curVersionData = {"version": curVersionName, "path": path}
@@ -604,21 +753,33 @@ class Legacy3D_ImportClass(object):
         return curVersionData, latestVersionData
     
 
-    #   Creates simple USD Scene with uMerge and URenderer
     @err_catcher(name=__name__)
     def createRenderNode(self):
+        '''Create a simple USD scene with uMerge and URenderer.'''
+
         if self.stateManager.standalone:
             return
         
         self.fuseFuncts.create3DRenderNode(self.stateUID)
 
+
     @err_catcher(name=__name__)
     def focusView(self):
+        '''Focus the view on the current state.'''
+
         self.fuseFuncts.sm_view_FocusStateTool(self.stateUID)
 
 
     @err_catcher(name=__name__)
-    def setStateColor(self, status):
+    def setStateColor(self, status:str):
+        '''Set the color of the state based on its status.
+
+        Args:
+            status (str): The status of the state.
+            ["ok", "warning", "error"].
+
+        '''
+
         if status == "ok":
             statusColor = QColor(0, 130, 0)
         elif status == "warning":
@@ -634,6 +795,8 @@ class Legacy3D_ImportClass(object):
 
     @err_catcher(name=__name__)
     def updateUi(self):
+        '''Update the UI elements based on the current and latest version status.'''
+        
         versions = self.checkLatestVersion()
         if versions:
             curVersion, latestVersion = versions
@@ -695,7 +858,13 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def preDelete(self, item=None):
+    def preDelete(self, item: Optional[object]=None):
+        '''Prompt the user to delete connected objects before deleting the state.
+
+        Args:
+            item: Optional state item supplied by the deletion callback.
+        '''
+
         try:
             message = "Do you also want to delete the connected objects?\n\n"
             if not self.core.uiAvailable:
@@ -714,7 +883,13 @@ class Legacy3D_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getStateProps(self):
+    def getStateProps(self) -> dict:
+        '''Get the properties of the current state.
+
+        Returns:
+            dict[str, Any]: A dictionary containing the state properties.
+        '''
+
         return {
             "statename": self.e_name.text(),
             "stateUID": self.stateUID,

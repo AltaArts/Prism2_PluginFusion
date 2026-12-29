@@ -46,7 +46,7 @@
 --
 -- ###########################################################################
 
-
+-- Register Fusion menu actions that dispatch commands to the Prism host.
 
 {
     Action
@@ -60,11 +60,11 @@
             Composition =
             {
                 Execute = _Lua [=[
-                    local scriptPath = app:MapPath("Scripts:Prism/Menu_SaveVersion.py")
+                    local scriptPath = app:MapPath("Scripts:Prism/Prism_Menu.py")
                     if bmd.fileexists(scriptPath) == false then
                         print("[Prism Error] Can't run file: " .. scriptPath)
                     else
-                        target:RunScript(scriptPath)
+                        target:RunScript(scriptPath, {prismAction = "saveVersion"})
                     end
                 ]=],
             },
@@ -81,11 +81,11 @@
             Composition =
             {
                 Execute = _Lua [=[
-                    local scriptPath = app:MapPath("Scripts:Prism/Menu_SaveComment.py")
+                    local scriptPath = app:MapPath("Scripts:Prism/Prism_Menu.py")
                     if bmd.fileexists(scriptPath) == false then
                         print("[Prism Error] Can't run file: " .. scriptPath)
                     else
-                        target:RunScript(scriptPath)
+                        target:RunScript(scriptPath, {prismAction = "saveComment"})
                     end
                 ]=],
             },
@@ -102,11 +102,11 @@
             Composition =
             {
                 Execute = _Lua [=[
-                    local scriptPath = app:MapPath("Scripts:Prism/Menu_OpenProjectBrowser.py")
+                    local scriptPath = app:MapPath("Scripts:Prism/Prism_Menu.py")
                     if bmd.fileexists(scriptPath) == false then
                         print("[Prism Error] Can't run file: " .. scriptPath)
                     else
-                        target:RunScript(scriptPath)
+                        target:RunScript(scriptPath, {prismAction = "projectBrowser"})
                     end
                 ]=],
             },
@@ -123,11 +123,11 @@
             Composition =
             {
                 Execute = _Lua [=[
-                    local scriptPath = app:MapPath("Scripts:Prism/Menu_OpenStateManager.py")
+                    local scriptPath = app:MapPath("Scripts:Prism/Prism_Menu.py")
                     if bmd.fileexists(scriptPath) == false then
                         print("[Prism Error] Can't run file: " .. scriptPath)
                     else
-                        target:RunScript(scriptPath)
+                        target:RunScript(scriptPath, {prismAction = "stateManager"})
                     end
                 ]=],
             },
@@ -144,11 +144,11 @@
             Composition =
             {
                 Execute = _Lua [=[
-                    local scriptPath = app:MapPath("Scripts:Prism/Menu_OpenSettings.py")
+                    local scriptPath = app:MapPath("Scripts:Prism/Prism_Menu.py")
                     if bmd.fileexists(scriptPath) == false then
                         print("[Prism Error] Can't run file: " .. scriptPath)
                     else
-                        target:RunScript(scriptPath)
+                        target:RunScript(scriptPath, {prismAction = "settings"})
                     end
                 ]=],
             },
@@ -186,11 +186,11 @@
             Composition =
             {
                 Execute = _Lua [=[
-                    local scriptPath = app:MapPath("Scripts:Prism/ResetPrism.py")
+                    local scriptPath = app:MapPath("Scripts:Prism/Prism_Menu.py")
                     if bmd.fileexists(scriptPath) == false then
                         print("[Prism Error] Can't run file: " .. scriptPath)
                     else
-                        target:RunScript(scriptPath)
+                        target:RunScript(scriptPath, {prismAction = "reset"})
                     end
                 ]=],
             },

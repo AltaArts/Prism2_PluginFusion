@@ -1,7 +1,8 @@
 import os
+from typing import Any
 
 
-def load_stylesheet():
+def load_stylesheet() -> Any:
 	sFile = os.path.dirname(__file__) + "/Fusion.qss"
 	if not os.path.exists(sFile):
 		return ""

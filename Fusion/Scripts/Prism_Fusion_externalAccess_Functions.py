@@ -49,7 +49,7 @@
 
 import os
 import platform
-import logging
+from typing import Any, TYPE_CHECKING
 
 from qtpy.QtCore import *
 from qtpy.QtGui import *
@@ -57,11 +57,24 @@ from qtpy.QtWidgets import *
 
 from PrismUtils.Decorators import err_catcher_plugin as err_catcher
 
-logger = logging.getLogger(__name__)
+if TYPE_CHECKING:
+	from PrismCore import PrismCore
+
+
+from Prism_Fusion_Logger import getLogger
+logger = getLogger("EXTERNAL ACCESS")
 
 
 class Prism_Fusion_externalAccess_Functions(object):
-	def __init__(self, core, plugin):
+	'''Provide Fusion settings and callbacks that work outside Fusion.
+
+	Args:
+	------
+	- core (PrismCore): The Prism core that owns this plugin.
+	- plugin: The Fusion plugin instance used to register callbacks.
+	'''
+
+	def __init__(self, core: 'PrismCore', plugin: Any):
 		self.core = core
 		self.plugin = plugin
 
@@ -92,8 +105,17 @@ class Prism_Fusion_externalAccess_Functions(object):
 		self.core.registerStyleSheet(ssheetPath)
 		
 
+	#################################
+	########   SETTINGS    ##########
+
 	@err_catcher(name=__name__)
-	def userSettings_loadUI(self, origin, tab):
+	def userSettings_loadUI(self, origin: Any, tab: Any):
+		'''Add Fusion options to Prism's user settings tab.
+
+		Args:
+			origin: The Prism user settings dialog.
+			tab: The Fusion settings tab receiving the controls.
+		'''
 		#	Group box for the Prism options
 		origin.gb_prismFusionOptions = QGroupBox()
 		lo_prismFusionOptions = QVBoxLayout()
@@ -213,6 +235,11 @@ class Prism_Fusion_externalAccess_Functions(object):
 		lo_prismFusionOptions.addLayout(lo_options3)
 		lo_prismFusionOptions.addLayout(lo_options4)
 
+		origin.b_openFusionLog = QPushButton("Open Log")
+		origin.b_openFusionLog.setObjectName("b_openFusionLog")
+		origin.b_openFusionLog.clicked.connect(self.openLog)
+		lo_prismFusionOptions.addWidget(origin.b_openFusionLog, alignment=Qt.AlignLeft)
+
 
 		#	Install Dev menu
 		# origin.l_installDevTools = QLabel("Install Prism Developer Menu With Plugin:")
@@ -292,8 +319,24 @@ class Prism_Fusion_externalAccess_Functions(object):
 		# origin.chk_installDevTools.setToolTip(tip)
 
 
+	def openLog(self):
+		'''Open the Fusion log with the system's default application.'''
+		try:
+			logger.ensureLogFile()
+			if not QDesktopServices.openUrl(QUrl.fromLocalFile(logger.getLogPath())):
+				raise RuntimeError("The system could not open the log file.")
+		except (OSError, ValueError, RuntimeError) as exc:
+			self.core.popup(f"Unable to open the Fusion log:\n{exc}", title="Fusion Log")
+
+
 	@err_catcher(name=__name__)
-	def userSettings_saveSettings(self, origin, settings):
+	def userSettings_saveSettings(self, origin: Any, settings: dict[str, Any]):
+		'''Save Fusion settings and update the installed startup configuration.
+
+		Args:
+			origin: The Prism user settings dialog.
+			settings (dict): Settings dictionary updated with Fusion values.
+		'''
 		try:
 			if "Fusion" not in settings:
 				settings["Fusion"] = {}
@@ -330,7 +373,13 @@ class Prism_Fusion_externalAccess_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def userSettings_loadSettings(self, origin, settings):
+	def userSettings_loadSettings(self, origin: Any, settings: dict[str, Any]):
+		'''Load saved Fusion settings into the user settings controls.
+
+		Args:
+			origin: The Prism user settings dialog.
+			settings (dict): Saved Prism user settings.
+		'''
 		try:
 			if "Fusion" in settings:
 				if "autosaverender" in settings["Fusion"]:
@@ -424,7 +473,12 @@ class Prism_Fusion_externalAccess_Functions(object):
 
 	#	Sets up Coloring UI
 	@err_catcher(name=__name__)
-	def configAovThumbUi(self, origin):
+	def configAovThumbUi(self, origin: Any):
+		'''Enable thumbnail size controls only when AOV thumbnails are enabled.
+
+		Args:
+			origin: The Prism user settings dialog.
+		'''
 		isEnabled = False
 
 		if origin.cb_useAovThumbs.currentText() != "Disabled":
@@ -434,8 +488,16 @@ class Prism_Fusion_externalAccess_Functions(object):
 		origin.cb_thumbSize.setEnabled(isEnabled)
 
 
+	####################################
+	########   SCENE PRESETS    ########
+
 	@err_catcher(name=__name__)
-	def getPresetScenes(self, presetScenes):
+	def getPresetScenes(self, presetScenes: Any):
+		'''Append Fusion preset scenes to Prism's preset list.
+
+		Args:
+			presetScenes (list): Preset list modified by this callback.
+		'''
 		try:
 			presetDir = os.path.join(self.pluginDirectory, "Presets")
 			scenes = self.core.entities.getPresetScenesFromFolder(presetDir)
@@ -446,7 +508,15 @@ class Prism_Fusion_externalAccess_Functions(object):
 
 		
 	@err_catcher(name=__name__)
-	def getAutobackPath(self, origin):
+	def getAutobackPath(self, origin: Any) -> tuple[Any, ...]:
+		'''Get Fusion's default autoback folder and scene-file filter.
+
+		Args:
+			origin: The Prism callback origin.
+
+		Returns:
+			tuple: The default folder and a Fusion scene-file filter string.
+		'''
 		autobackpath = ""
 		if platform.system() == "Windows":
 			autobackpath = os.path.join(
@@ -464,7 +534,15 @@ class Prism_Fusion_externalAccess_Functions(object):
 
     #   Adds custom icon for Fusion auto-backup files
 	@err_catcher(name=__name__)
-	def getIconPathForFileType(self, extension):
+	def getIconPathForFileType(self, extension: str) -> Any:
+		'''Find the custom icon for Fusion autoback files.
+
+		Args:
+			extension (str): The file extension to inspect.
+
+		Returns:
+			str or None: The icon path for .autocomp files when it exists.
+		'''
 		if extension == ".autocomp":
 			icon = os.path.join(self.pluginDirectory, "UserInterfaces", "Fusion-Autosave.ico")
 			if os.path.isfile(icon):
@@ -476,13 +554,26 @@ class Prism_Fusion_externalAccess_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def copySceneFile(self, origin, origFile, targetPath, mode="copy"):
+	def copySceneFile(self, origin: Any, origFile: str, targetPath: str, mode: str="copy"):
+		'''Placeholder callback that currently performs no scene copy.
+
+		Args:
+			origin: The Prism callback origin.
+			origFile (str): Source scene path.
+			targetPath (str): Destination scene path.
+			mode (str): Requested copy mode.
+		'''
 		pass
 
 
 	# Saves the Start mode to the Scripts config file
 	@err_catcher(name=__name__)
-	def setStartmodeConfig(self, mode):
+	def setStartmodeConfig(self, mode: str):
+		'''Write the chosen startup mode to each installed Fusion integration.
+
+		Args:
+			mode (str): The automatic, prompt, or manual startup mode.
+		'''
 		# Gets user preferences dir (usually My Documents in Windows)
 		prefDir = self.core.getUserPrefDir()
 		# Gets the Prism InstallLocations file

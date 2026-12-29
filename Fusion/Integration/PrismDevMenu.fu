@@ -46,6 +46,7 @@
 --
 -- ###########################################################################
 
+-- Register Fusion developer menu actions for the Prism code editor and sandbox.
 
 {
     Action

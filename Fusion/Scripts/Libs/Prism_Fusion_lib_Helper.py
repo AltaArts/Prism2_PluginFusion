@@ -53,8 +53,8 @@
 import os
 import sys
 import re
-from typing import Union, Dict, Tuple, Any
-import logging
+from typing import Union, Dict, Tuple, Any, Any
+from Prism_Fusion_Logger import getLogger
 from datetime import datetime
 import uuid
 import hashlib
@@ -75,11 +75,22 @@ Color = int
 UUID = str
 Toolname = str
 
-logger = logging.getLogger(__name__)
+logger = getLogger("LIB HELPER")
 
 
-#	Creates UUID
+#################################
+########   IDENTIFIERS   ########
+
 def createUUID(simple:bool=False, length:int=8) -> str:
+    '''Create a short identifier for a Prism Fusion item.
+
+    Args:
+        simple (bool): Use a month/day/hour/minute timestamp instead of a UUID.
+        length (int): Number of hexadecimal characters to return for a UUID.
+
+    Returns:
+        str: The timestamp or shortened UUID-based identifier.
+    '''
     #	Creates simple Date/Time UID
     if simple:
         # Get the current date and time
@@ -104,8 +115,19 @@ def createUUID(simple:bool=False, length:int=8) -> str:
         return shortUID
 
 
-	#	Returns Highest Prism Python Path
+##################################
+########   DEPENDENCIES   ########
+
 def getLatestPrismPythonDir(core:"PrismCore", prism_root:str) -> str:
+    '''Find the Prism Python libraries directory for the installed Prism version.
+
+    Args:
+        core (PrismCore): Prism core providing the version.
+        prism_root (str): Prism installation directory.
+
+    Returns:
+        str or None: The Python libraries directory, or None when not found.
+    '''
     #   Get Prism Version and Convert to Int Tuple
     pVer_str = core.version.lstrip("v")
     pVer_int = tuple(map(int, pVer_str.split(".")))
@@ -155,7 +177,13 @@ def getLatestPrismPythonDir(core:"PrismCore", prism_root:str) -> str:
 #	Fixes the DLL Issue with OpenImageIO in Fusion.
 # 	It seems there is a conflict with Fusion's Libs and Prism's.
 # 	This Force-loads the Prism OIIO DLL's into the Fusion Prism process before OIIO is Loaded.
-def forcePrismOiioDlls(core:"PrismCore", prismRoot:str) -> None:
+def forcePrismOiioDlls(core:"PrismCore", prismRoot:str):
+    '''Preload Prism's OpenImageIO DLLs before importing OpenImageIO.
+
+    Args:
+        core (PrismCore): Prism core providing the version.
+        prismRoot (str): Prism installation directory.
+    '''
     #	Path to the OpenImageIO Bin dir
     prismPythonDir = getLatestPrismPythonDir(core, prismRoot)
 
@@ -192,8 +220,18 @@ def forcePrismOiioDlls(core:"PrismCore", prismRoot:str) -> None:
         logger.warning(f"ERROR: Failed to Force-load OIIO: {e}")
 
 
-#   Gets list of AOV's from Prism
-def getAovNamesFromAovDict(aovDict:list) -> list:
+##################################
+########   IMPORT DATA    ########
+
+def getAovNamesFromAovDict(aovDict:list[Any]) -> list[Any]:
+    '''Extract AOV names from Prism's list of AOV records.
+
+    Args:
+        aovDict (list): Records containing an ``aov`` key.
+
+    Returns:
+        list or None: The AOV names, or None if the records cannot be read.
+    '''
     try:
         aovNames = []
         for aovItem in aovDict:
@@ -206,13 +244,16 @@ def getAovNamesFromAovDict(aovDict:list) -> list:
 
 #	Configures name to conform with Fusion Restrictions
 def getFusLegalName(origName:str, check:bool=False) -> str:
-    """
-        Fusion has strict naming for nodes.  You can only use:
-        - Alphanumeric characters:  a-z, A-Z, 0-9,
-        - Do not use any spaces,
-        - Do not use special charactors,
-        - Node name cannot start with a number.
-    """
+    '''Validate or convert a name for use on a Fusion node.
+
+    Args:
+        origName (str): Nonempty name to validate or convert.
+        check (bool): Return validation status instead of the converted name.
+
+    Returns:
+        str or tuple: The converted name or error string; in check mode,
+        a success flag and message.
+    '''
 
     # Check if the name starts with a number
     if origName[0].isdigit():
@@ -240,7 +281,19 @@ def getFusLegalName(origName:str, check:bool=False) -> str:
 
 
 #   Makes import data dict from various Prism data sources
-def makeImportData(plugin, context:dict, aovDict:dict, sourceData:dict) -> dict:
+def makeImportData(plugin: Any, context:dict[str, Any], aovDict:dict[str, Any], sourceData:dict[str, Any]) -> dict[str, Any]:
+    '''Build Fusion image import data from Prism media and source records.
+
+    Args:
+        plugin: Fusion plugin providing access to the Prism core.
+        context (dict): Prism media context for the selected version.
+        aovDict: Selected AOV records for multi-AOV media.
+        sourceData: Source file and frame-range records from Prism.
+
+    Returns:
+        dict or None: Import data, an empty dict if the base data is invalid,
+        or None if the file records could not be generated.
+    '''
     core:"PrismCore" = plugin.core
 
     #   Get mediaType from Context
@@ -408,7 +461,15 @@ def makeImportData(plugin, context:dict, aovDict:dict, sourceData:dict) -> dict:
 
 
 #   Converts Data Stored in the tool to a Prism Context Structure
-def convertToolDataToPrismData(toolData:dict) -> dict:
+def convertToolDataToPrismData(toolData:dict[str, Any]) -> dict[str, Any]:
+    '''Convert stored Fusion tool data into a Prism context dictionary.
+
+    Args:
+        toolData (dict): Prism data stored on a Fusion tool.
+
+    Returns:
+        dict: A copy with Prism context keys and Fusion-specific keys removed.
+    '''
     pData = toolData.copy()
 
     if "mediaId" in toolData:
@@ -426,7 +487,16 @@ def convertToolDataToPrismData(toolData:dict) -> dict:
 
 
 #   Return File data based on desired AOV
-def getFileDataFromAOV(fileList:list, aov:str) -> dict:
+def getFileDataFromAOV(fileList:list[Any], aov:str) -> dict[str, Any]:
+    '''Find the file record for an AOV, or use the only available record.
+
+    Args:
+        fileList (list): File data records to search.
+        aov (str): AOV name to match when multiple records exist.
+
+    Returns:
+        dict or None: The matching record, or None if no record matches.
+    '''
     #   If list is one item, jut return the item
     if len(fileList) == 1:
         return fileList[0]
@@ -440,7 +510,16 @@ def getFileDataFromAOV(fileList:list, aov:str) -> dict:
     return None
 
 
-def compareVersions(origVerRecord:dict, updateVerRecord:dict) -> Tuple[bool, str]:
+def compareVersions(origVerRecord:dict[str, Any], updateVerRecord:dict[str, Any]) -> Tuple[bool, str]:
+    '''Compare version numbers and frame ranges for an update message.
+
+    Args:
+        origVerRecord (dict): Original tool version and frame range.
+        updateVerRecord (dict): Replacement version and frame range.
+
+    Returns:
+        list: A changed flag and message data; on failure, ``[False, "ERROR"]``.
+    '''
     try:
         #   Get original version
         origVer_str = origVerRecord["version"]
@@ -493,8 +572,18 @@ def compareVersions(origVerRecord:dict, updateVerRecord:dict) -> Tuple[bool, str
         return [False, "ERROR"]
 
 
-#	Returns an average luminance value
-def calculateLuminance(color:dict) -> float:
+###############################
+########   COLORS      ########
+
+def calculateLuminance(color:dict[str, Any]) -> float:
+    '''Calculate luminance from an RGB color.
+
+    Args:
+        color (dict): Color containing R, G, and B values.
+
+    Returns:
+        float: Weighted luminance, or 0.4 if the color cannot be read.
+    '''
     try:
         r,g,b = color['R'], color['G'], color['B']
         # No need for normalization if RGB values are already in [0, 1]
@@ -505,7 +594,15 @@ def calculateLuminance(color:dict) -> float:
         return 0.4
     
 
-#	Determines if color is bighter than threshold
-def isBgBright(color:dict, threshold=0.5) -> bool:
+def isBgBright(color:dict[str, Any], threshold: float=0.5) -> bool:
+    '''Compare a color's luminance with a brightness threshold.
+
+    Args:
+        color (dict): Color containing R, G, and B values.
+        threshold (float): Luminance above which the color is bright.
+
+    Returns:
+        bool: True if the calculated luminance exceeds the threshold.
+    '''
     luminance = calculateLuminance(color)
     return luminance > threshold

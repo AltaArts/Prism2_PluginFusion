@@ -14,7 +14,7 @@ from qtpy.QtWidgets import *  # type: ignore
 
 
 class Ui_wg_RenderGroup(object):
-    def setupUi(self, wg_RenderGroup):
+    def setupUi(self, wg_RenderGroup: bool) -> None:
         if not wg_RenderGroup.objectName():
             wg_RenderGroup.setObjectName(u"wg_RenderGroup")
         wg_RenderGroup.resize(497, 937)
@@ -774,7 +774,7 @@ class Ui_wg_RenderGroup(object):
         QMetaObject.connectSlotsByName(wg_RenderGroup)
     # setupUi
 
-    def retranslateUi(self, wg_RenderGroup):
+    def retranslateUi(self, wg_RenderGroup: bool) -> None:
         wg_RenderGroup.setWindowTitle(QCoreApplication.translate("wg_RenderGroup", u"RenderGroup", None))
         self.l_class.setText(QCoreApplication.translate("wg_RenderGroup", u"RenderGroup:        ", None))
         self.gb_RenderGroup.setTitle(QCoreApplication.translate("wg_RenderGroup", u"State Overrides", None))

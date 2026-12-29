@@ -48,10 +48,22 @@
 
 
 import os
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PrismCore import PrismCore
 
 class Prism_Fusion_Variables(object):
-    def __init__(self, core, plugin):
-        self.version = "v2.2.3"
+    '''Define Fusion plugin metadata, supported formats, and icon locations.
+
+    Args:
+    ------
+    - core (PrismCore): The Prism core that owns this plugin.
+    - plugin: The Fusion plugin instance.
+    '''
+
+    def __init__(self, core: 'PrismCore', plugin: Any):
+        self.version = "v2.4.0"
         self.pluginName = "Fusion"
         self.pluginType = "App"
         self.appShortName = "Fus"

@@ -48,7 +48,7 @@
 
 
 import os
-import logging
+from Prism_Fusion_Logger import getLogger
 
 from qtpy.QtCore import *
 from qtpy.QtGui import *
@@ -59,15 +59,16 @@ from PrismUtils.Decorators import err_catcher
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple
+from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
 if TYPE_CHECKING:
-    pass
+    from PrismCore import PrismCore
+    from ProjectScripts.StateManager import StateManager
 else:
     Tool_ = Any
     Composition_ = Any
     FlowView_ = Any
 
-logger = logging.getLogger(__name__)
+logger = getLogger("USD IMPORT")
 
 scriptDir = os.path.dirname(os.path.dirname(__file__))
 STATE_ICON = os.path.join(scriptDir, "Icons", "Geo.png")
@@ -75,6 +76,13 @@ STATE_ICON = os.path.join(scriptDir, "Icons", "Geo.png")
 
 
 class USD_ImportClass(object):
+    '''Manage USD asset imports and their associated Fusion tools.
+
+    API:
+        setup initializes the state; importObject imports or updates the asset.
+        getStateProps provides the data saved by the State Manager.
+    '''
+
     className = "USD_Import"
     listType = "Import"
     stateCategories = {"Import3d": [{"label": className, "stateType": className}]}
@@ -82,15 +90,31 @@ class USD_ImportClass(object):
     @err_catcher(name=__name__)
     def setup(
         self,
-        state,
-        core,
-        stateManager,
-        node=None,
-        importPath=None,
-        stateData=None,
-        openProductsBrowser=True,
-        settings=None,
-    ):
+        state: Any,
+        core: 'PrismCore',
+        stateManager: 'StateManager',
+        node: Any=None,
+        importPath: Optional[str]=None,
+        stateData: Optional[dict[str, Any]]=None,
+        openProductsBrowser: bool=True,
+        settings: Optional[dict[str, Any]]=None,
+    ) -> Optional[bool]:
+        '''Initialize the USD import state and restore or import an asset.
+
+        Args:
+            state: State Manager tree item.
+            core: Prism core instance.
+            stateManager: Owning State Manager.
+            node: Optional Fusion node supplied by Prism.
+            importPath (str): Optional USD path to import.
+            stateData (dict): Previously saved state settings, if present.
+            openProductsBrowser (bool): Allow selecting an asset during setup.
+            settings (dict): Optional settings supplied for the import.
+
+        Returns:
+            bool or None: False if initialization is cancelled or fails; otherwise None.
+        '''
+        logger.debug("Initializing USD import", path=importPath, restored=stateData is not None)
         
         self.state = state
         self.stateMode = "USD_Import"                           #   TODO  Handle setting stateMode for the UI label.
@@ -181,14 +205,27 @@ class USD_ImportClass(object):
         self.updateUi()
 
 
+    ############################
+    ########   STATE    ########
+
     @err_catcher(name=__name__)
-    def setStateMode(self, stateMode):
+    def setStateMode(self, stateMode: str):
+        '''Set the state mode and its visible label.
+
+        Args:
+            stateMode (str): Mode to display.
+        '''
         self.stateMode = stateMode
         self.l_class.setText(stateMode)
 
 
     @err_catcher(name=__name__)
-    def requestImportPaths(self):
+    def requestImportPaths(self) -> Any:
+        '''Open the Product Browser to choose an import.
+
+        Returns:
+            list: The browser's selected product path as a single-item list.
+        '''
         #   Calls the Prism Library window as per Prism settings from callback in Librries plugin
 
         # DISABLED - So will always open ProjectBrowser->Products tab
@@ -214,7 +251,12 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def loadData(self, data):
+    def loadData(self, data: Any):
+        '''Restore saved state settings and notify Prism's callbacks.
+
+        Args:
+            data (dict): Serialized state properties.
+        '''
         if "statename" in data:
             self.e_name.setText(data["statename"])
         if "stateUID" in data:
@@ -242,6 +284,7 @@ class USD_ImportClass(object):
 
     @err_catcher(name=__name__)
     def connectEvents(self):
+        '''Connect the state widgets to their handlers.'''
         self.e_name.textChanged.connect(self.nameChanged)
         self.e_name.editingFinished.connect(self.stateManager.saveStatesToScene)
         #   This is the "Browse" button
@@ -258,6 +301,7 @@ class USD_ImportClass(object):
 
     @err_catcher(name=__name__)
     def populateTaskColorCombo(self):
+        '''Populate the task color selector from Fusion's configured colors.'''
         #   Clear existing items
         self.cb_taskColor.clear()
 
@@ -275,7 +319,12 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def nameChanged(self, text=None):
+    def nameChanged(self, text: Optional[str]=None):
+        '''Update the displayed state name from its template and product context.
+
+        Args:
+            text (str): Text-change event value; the current widget text is used.
+        '''
         text = self.e_name.text()
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         if cacheData.get("type") == "asset":
@@ -320,13 +369,22 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getSortKey(self):
+    def getSortKey(self) -> Any:
+        '''Get the imported product name for sorting.
+
+        Returns:
+            str or None: Product name from the import path context.
+        '''
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         return cacheData.get("product")
 
 
+    ############################
+    ########   IMPORT   ########
+
     @err_catcher(name=__name__)
     def browse(self):
+        '''Choose a product and update the import when a path is selected.'''
         import ProductBrowser
 
         ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
@@ -342,7 +400,12 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def openFolder(self, pos):
+    def openFolder(self, pos: Any):
+        '''Open the imported file's directory.
+
+        Args:
+            pos: Context-menu position supplied by Qt.
+        '''
         path = self.getImportPath()
         if os.path.isfile(path):
             path = os.path.dirname(path)
@@ -351,7 +414,12 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getImportPath(self):
+    def getImportPath(self) -> Any:
+        '''Get the normalized import path.
+
+        Returns:
+            str: Import path, or an empty string if none is set.
+        '''
         path = getattr(self, "importPath", "")
         if path:
             path = os.path.normpath(path)
@@ -360,7 +428,12 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setImportPath(self, path):
+    def setImportPath(self, path: str):
+        '''Set the import path and persist the updated state.
+
+        Args:
+            path (str): Product file path.
+        '''
         self.importPath = path
         self.w_currentVersion.setToolTip(path)
         self.stateManager.saveImports()
@@ -369,14 +442,27 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def isShotCam(self, path=None):
+    def isShotCam(self, path: Optional[str]=None) -> bool:
+        '''Check whether a path identifies a Prism Alembic shot camera.
+
+        Args:
+            path (str): Path to inspect; defaults to the current import path.
+
+        Returns:
+            bool: Whether the path matches the shot-camera convention.
+        '''
         if not path:
             path = self.getImportPath()
         return path.endswith(".abc") and "/_ShotCam/" in path
 
 
     @err_catcher(name=__name__)
-    def autoUpdateChanged(self, checked):
+    def autoUpdateChanged(self, checked: bool):
+        '''Update version controls and import the latest version when enabled.
+
+        Args:
+            checked (bool): Whether automatic updates are enabled.
+        '''
         self.w_latestVersion.setVisible(not checked)
         self.w_importLatest.setVisible(not checked)
 
@@ -391,7 +477,15 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def runSanityChecks(self, cachePath):
+    def runSanityChecks(self, cachePath: str) -> bool:
+        '''Run the configured import checks for a product file.
+
+        Args:
+            cachePath (str): Product file path.
+
+        Returns:
+            bool: Whether the import may continue.
+        '''
         result = True
 
         if getattr(self.core.appPlugin, "hasFrameRange", True):
@@ -404,7 +498,15 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def checkFrameRange(self, cachePath):
+    def checkFrameRange(self, cachePath: str) -> bool:
+        '''Warn when the import FPS differs from the current scene FPS.
+
+        Args:
+            cachePath (str): Product file used to find version information.
+
+        Returns:
+            bool: False if the user cancels the mismatch warning; otherwise True.
+        '''
         versionInfoPath = self.core.getVersioninfoPath(
             self.core.products.getVersionInfoPathFromProductFilepath(cachePath)
         )
@@ -433,7 +535,18 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def importObject(self, update=False, path=None, settings=None):
+    def importObject(self, update: bool=False, path: Optional[str]=None, settings: Optional[dict[str, Any]]=None) -> Any:
+        '''Import or update a USD product and persist its state.
+
+        Args:
+            update (bool): Reuse the existing state and update its tools.
+            path (str): Product path; defaults to the state's import path.
+            settings (dict): Compatibility settings supplied by Prism.
+
+        Returns:
+            Import result, True in standalone mode, or None when cancelled or failed.
+        '''
+        logger.debug("Importing USD object", path=path, update=update)
 
         if not update:
             self.stateUID = Helper.createUUID()
@@ -528,7 +641,13 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def importLatest(self, refreshUi=True, selectedStates=True):
+    def importLatest(self, refreshUi: bool=True, selectedStates: bool=True):
+        '''Update this import and optionally other selected states to latest.
+
+        Args:
+            refreshUi (bool): Refresh this state's UI before importing.
+            selectedStates (bool): Apply the update to other selected states.
+        '''
         if refreshUi:
             self.updateUi()
 
@@ -561,7 +680,12 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def checkLatestVersion(self):
+    def checkLatestVersion(self) -> tuple[Any, ...]:
+        '''Compare the current product version with the latest available version.
+
+        Returns:
+            tuple: Current and latest version dictionaries; latest may be empty.
+        '''
         path = self.getImportPath()
         curVersionName = self.core.products.getVersionFromFilepath(path) or ""
         curVersionData = {"version": curVersionName, "path": path}
@@ -574,8 +698,16 @@ class USD_ImportClass(object):
         return curVersionData, latestVersionData
     
 
+    ############################
+    ########    UI      ########
+
     @err_catcher(name=__name__)
-    def setToolColor(self, color):
+    def setToolColor(self, color: str):
+        '''Apply a configured task color to this state's Fusion tools.
+
+        Args:
+            color (str): Name in the Fusion tool color dictionary.
+        '''
         comp = self.fuseFuncts.getCurrentComp()
         
         #   Get rgb color from dict
@@ -592,15 +724,15 @@ class USD_ImportClass(object):
         self.stateManager.saveStatesToScene()
 
 
-    #   Centers Flow View on Tool
     @err_catcher(name=__name__)
     def focusView(self):
+        '''Center Fusion's flow view on this state's tool.'''
         self.fuseFuncts.sm_view_FocusStateTool(self.stateUID)
 
 
-    #   Creates simple USD Scene with uMerge and URenderer
     @err_catcher(name=__name__)
     def createUsdScene(self):
+        '''Create a simple USD scene with a merge and renderer when not standalone.'''
         if self.stateManager.standalone:
             return
         
@@ -608,7 +740,12 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setStateColor(self, status):
+    def setStateColor(self, status: str):
+        '''Set the import tree's status color and repaint it.
+
+        Args:
+            status (str): Status such as ok, warning, or error.
+        '''
         if status == "ok":
             statusColor = QColor(0, 130, 0)
         elif status == "warning":
@@ -624,6 +761,7 @@ class USD_ImportClass(object):
 
     @err_catcher(name=__name__)
     def updateUi(self):
+        '''Refresh version labels and status, applying auto-updates when enabled.'''
         versions = self.checkLatestVersion()
         if versions:
             curVersion, latestVersion = versions
@@ -685,7 +823,12 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def preDelete(self, item=None):
+    def preDelete(self, item: Any=None):
+        '''Offer to remove the associated uLoader before deleting the state.
+
+        Args:
+            item: State Manager item being deleted.
+        '''
         comp = self.fuseFuncts.getCurrentComp()
 
         try:
@@ -714,7 +857,12 @@ class USD_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getStateProps(self):
+    def getStateProps(self) -> dict[str, Any]:
+        '''Collect the import settings saved with the composition.
+
+        Returns:
+            dict: State name, identifier, path, color, and update settings.
+        '''
         return {
             "statename": self.e_name.text(),
             "stateUID": self.stateUID,

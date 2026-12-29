@@ -49,10 +49,11 @@
 
 import os
 import sys
-import logging
 import re
 import subprocess
 import inspect
+from functools import wraps
+from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
 
 
 from qtpy.QtCore import *
@@ -64,9 +65,12 @@ from PrismUtils.Decorators import err_catcher
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple
+
 if TYPE_CHECKING:
-    pass
+    from PrismCore import PrismCore
+    from ProjectScripts.StateManager import StateManager
+    from PreviewPlayer_GL import PreviewPlayer_GL
+    from Prism_Fusion_Functions import Prism_Fusion_Functions
 else:
     Tool_ = Any
     Composition_ = Any
@@ -82,7 +86,8 @@ Toolname = str
 PixMap = Any
 
 
-logger = logging.getLogger(__name__)
+from Prism_Fusion_Logger import getLogger
+logger = getLogger("IMAGE IMPORT")
 
 #   Global Colors
 COLOR_GREEN = (0, 130, 0)
@@ -113,32 +118,90 @@ ITEM_ROLE_COLOR = Qt.UserRole + 2
 ITEM_ROLE_CHECKBOX = Qt.UserRole + 3
 
 
+def _batchStateSaves(func):
+    '''Defer state saves until the outermost decorated operation finishes.
+
+    Args:
+        func: State method to run with batched saves.
+
+    Returns:
+        The wrapped state method.
+    '''
+    @wraps(func)
+    def wrapped(self, *args, **kwargs):
+        '''Run the wrapped method and flush any pending save at the outermost level.'''
+        self._stateSaveDepth = getattr(self, "_stateSaveDepth", 0) + 1
+        try:
+            return func(self, *args, **kwargs)
+        finally:
+            self._stateSaveDepth -= 1
+            if self._stateSaveDepth == 0 and getattr(self, "_stateSavePending", False):
+                self._stateSavePending = False
+                self.stateManager.saveImports()
+                self.stateManager.saveStatesToScene()
+
+    return wrapped
+
+
 class Image_ImportClass(object):
+    '''Manage imported image media, versions, AOVs, and Fusion Loader tools.
+
+    API:
+        setup initializes the state; imageImport imports or updates media.
+        getStateProps provides the data saved by the State Manager.
+    '''
+
     className = "Image_Import"
     listType = "Import"
     stateCategories = {"Import2d": [{"label": className, "stateType": className}]}
 
+    def _saveState(self):
+        '''Save imports and state data immediately or defer them to the batch.'''
+        if getattr(self, "_stateSaveDepth", 0):
+            self._stateSavePending = True
+        else:
+            self.stateManager.saveImports()
+            self.stateManager.saveStatesToScene()
+
 
     @err_catcher(name=__name__)
+    @_batchStateSaves
     def setup(
         self,
-        state,
-        core,
-        stateManager,
-        importPath=None,
-        stateData=None,
-        settings=None,
-    ):
+        state: Any,
+        core: 'PrismCore',
+        stateManager: 'StateManager',
+        importPath: Optional[str]=None,
+        stateData: Optional[dict[str, Any]]=None,
+        settings: Optional[dict[str, Any]]=None,
+    ) -> Optional[bool]:
+        
+        '''Initialize the image import state and restore or import media.
+
+        Args:
+            state: State Manager tree item.
+            core: Prism core instance.
+            stateManager: Owning State Manager.
+            importPath (str): Optional media path to import.
+            stateData (dict): Previously saved state settings, if present.
+            settings (dict): Optional settings supplied for the import.
+
+        Returns:
+            bool or None: False if initialization is cancelled or fails; otherwise None.
+        '''
+        
+        logger.debug("Initializing image import state", path=importPath, restored=stateData is not None)
 
         #   Checks if the ATTR Already Exists and Assigns if Not
-        self.core = getattr(self, "core", core)
+        self.core: 'PrismCore' = getattr(self, "core", core)
         self.state = getattr(self, "state", state)
-        self.stateManager = getattr(self, "stateManager", stateManager)
+        self.stateManager: 'StateManager' = getattr(self, "stateManager", stateManager)
         self.fuseFuncts = getattr(self, "fuseFuncts", self.core.appPlugin)
 
-        if not hasattr(self, "mediaChooser"):
-            self.mediaChooser = ReadMediaDialog(self, self.core)
-            
+        if not self.fuseFuncts.mediaChooser:
+            self.fuseFuncts.mediaChooser = ReadMediaDialog(self, self.core)
+            self.fuseFuncts.mediaChooser.resize(1500, 800)
+
         self.stateMode = "Image_Import"
         self.taskName = ""
         self.setName = ""
@@ -281,12 +344,12 @@ class Image_ImportClass(object):
         self.connectEvents()
         self.setToolTips()
 
-        self.stateManager.saveImports()
-        self.stateManager.saveStatesToScene()
+        self._saveState()
 
 
     @err_catcher(name=__name__)
     def connectEvents(self):
+        '''Connect the image import controls and AOV tree to their handlers.'''
         self.e_name.textChanged.connect(self.nameChanged)
         self.e_name.editingFinished.connect(self.stateManager.saveStatesToScene)
         self.cb_taskColor.currentIndexChanged.connect(lambda: self.setToolColor(self.cb_taskColor.currentText()))
@@ -314,28 +377,51 @@ class Image_ImportClass(object):
     #                       #
     #########################
 
-    #   Returns the VersionInfo filepath
     @err_catcher(name=__name__)
     def getVersionInfoPath(self, cachePath:dict) -> str:
+        '''Get the VersionInfo filepath for a given cache path.
+
+        Args:
+            cachePath (dict[str, Any]): The cache path dictionary.
+
+        Returns:
+            str: The VersionInfo filepath.
+        '''
+
         return self.core.getVersioninfoPath(
             self.core.mediaProducts.getMediaVersionInfoPathFromFilepath(cachePath)
             )
     
 
-    #   Returns the version label name from version filepath
     @err_catcher(name=__name__)
     def getMasterVersionLabel(self, filepath:str) -> str:
+        '''Get the master version label for a given version filepath.
+
+        Args:
+            filepath (str): The version filepath.
+
+        Returns:
+            str: The master version label.
+        '''
         return self.core.mediaProducts.getMasterVersionLabel(filepath)
     
 
-    #   Returns highest version context from a given context
     @err_catcher(name=__name__)
     def getLatestVersion(self, context:dict, includeMaster:bool) -> dict:
+        '''Get the latest version context from a given context.
+
+        Args:
+            context (dict[str, Any]): The context dictionary.
+            includeMaster (bool): Whether to include the master version.
+
+        Returns:
+            dict[str, Any]: The latest version context.
+        '''
+
         mediaProducts = self.fuseFuncts.core.mediaProducts
         return mediaProducts.getLatestVersionFromIdentifier(context, includeMaster=includeMaster)
     
 
-    #   Returns QImage from EXR Image
     @err_catcher(name=__name__)
     def getQImageFromExrPath(self,
                              path: str,
@@ -345,11 +431,23 @@ class Image_ImportClass(object):
                              allowThumb: bool = True,
                              regenerateThumb: bool = False
                              ) -> QImage:
+        '''Get a QImage from an EXR image file.
+
+        Args:
+            path (str): The path to the EXR image file.
+            width (int, optional): The desired width of the QImage.
+            height (int, optional): The desired height of the QImage.
+            channel (str, optional): The channel to extract from the EXR image.
+            allowThumb (bool, optional): Whether to allow using a thumbnail.
+            regenerateThumb (bool, optional): Whether to regenerate the thumbnail.
+
+        Returns:
+            QImage: The resulting QImage.
+        '''
 
         return self.core.media.getQImageFromExrPath(path, width, height, channel, allowThumb, regenerateThumb)
 
 
-    #   Returns QImage from Other Image Type
     @err_catcher(name=__name__)
     def getQImageFromPath(self,
                           path: str,
@@ -357,21 +455,43 @@ class Image_ImportClass(object):
                           height: int = None,
                           colorAdjust: bool = False
                           ) -> QImage:
+        '''Get a QImage from an image file.
+
+        Args:
+            path (str): The path to the image file.
+            width (int, optional): The desired width of the QImage.
+            height (int, optional): The desired height of the QImage.
+            colorAdjust (bool, optional): Whether to apply color adjustment.
+
+        Returns:
+            QImage: The resulting QImage.
+        '''
         
         return self.core.media.getQImageFromPath(path, width, height, colorAdjust)
     
 
-    #   Return Fallback QImage from Core
     @err_catcher(name=__name__)
     def getFallbackQImage(self, big: bool=False) -> QImage:
+        '''Get a fallback QImage from Core.
+
+        Args:
+            big (bool, optional): Whether to get a larger version of the fallback image.
+
+        Returns:
+            QImage: The resulting fallback QImage.
+        '''
         return self.core.media.getFallbackQImage(big=big)
 
 
-    #   Returns a context from the currently selected version
     @err_catcher(name=__name__)
     def getCurrentVersion(self) -> dict:
+        '''Get the currently selected version from the media browser.
+
+        Returns:
+            dict[str, Any]: The currently selected version.
+        '''
         try:
-            self.mediaBrowser = self.mediaChooser.w_browser
+            self.mediaBrowser = self.fuseFuncts.mediaChooser.w_browser
             self.mediaPlayer = self.mediaBrowser.w_preview.mediaPlayer
             return self.mediaBrowser.getCurrentVersion()
         
@@ -379,27 +499,48 @@ class Image_ImportClass(object):
             logger.warning(f"ERROR:  Unable to get Current Version from Prism Functions:\n\n{e}")
     
 
-    #   Returns a list of AOV dicts for a given context
     @err_catcher(name=__name__)
     def getAOVsFromVersion(self, version:dict) -> list:
+        '''Get a list of AOVs for a given version.
+
+        Args:
+            version (dict[str, Any]): The version to get AOVs from.
+
+        Returns:
+            list[Any]: The list of AOVs.
+        '''
         try:
             return self.core.mediaProducts.getAOVsFromVersion(version)
         except Exception as e:
             logger.warning(f"ERROR:  Unable to get AOVs from Prism Functions:\n\n{e}")
 
 
-    #   Returns a list of all the image files for a given context
     @err_catcher(name=__name__)
     def getFilesFromContext(self, aovItem:dict) -> list:
+        '''Get a list of all the image files for a given context.
+
+        Args:
+            aovItem (dict[str, Any]): The AOV item to get files from.
+
+        Returns:
+            list[Any]: The list of image files.
+        '''
         try:
             return self.fuseFuncts.core.mediaProducts.getFilesFromContext(aovItem)
         except Exception as e:
             logger.warning(f"ERROR:  Unable to get Files from Prism Context Functions:\n\n{e}")
 
 
-    #   Returns the Number of frames for a given video filepath
     @err_catcher(name=__name__)
     def getVideoDuration(self, filepath:str) -> int:
+        '''Get the number of frames for a given video filepath.
+
+        Args:
+            filepath (str): The path to the video file.
+
+        Returns:
+            int: The number of frames in the video.
+        '''
         try:
             return self.getVideoDuration_Fast(filepath)
         
@@ -408,18 +549,32 @@ class Image_ImportClass(object):
             return self.getVideoDuration_Prism(filepath)
 
 
-    #   Slower Prism native method
     @err_catcher(name=__name__)
     def getVideoDuration_Prism(self, filepath:str) -> int:
+        '''Get the number of frames for a given video filepath using Prism native method.
+
+        Args:
+            filepath (str): The path to the video file.
+
+        Returns:
+            int: The number of frames in the video.
+        '''
         try:
             return self.fuseFuncts.core.media.getVideoDuration(filepath)
         except Exception as e:
             logger.warning(f"ERROR:  Unable to get Video Duration from Prism Functions:\n\n{e}")
 
 
-    #   Faster FFprobe Method
     @err_catcher(name=__name__)
-    def getVideoDuration_Fast(self, filePath):
+    def getVideoDuration_Fast(self, filePath: str) -> int:
+        '''Get the number of frames for a given video filepath using FFprobe.
+
+        Args:
+            filePath (str): The path to the video file.
+
+        Returns:
+            int: The number of frames in the video.
+        '''
         ffprobePath = os.path.normpath(self.getFFprobePath())
 
         kwargs = {
@@ -469,9 +624,13 @@ class Image_ImportClass(object):
         return int(frames)
 
 
-    #   Returns FFprobe Path
     @err_catcher(name=__name__)
-    def getFFprobePath(self):
+    def getFFprobePath(self) -> str:
+        '''Returns the path to the FFprobe executable.
+
+        Returns:
+            str: The path to the FFprobe executable.
+        '''
         module_file = inspect.getfile(self.fuseFuncts.__class__)
         pluginDir = os.path.dirname(os.path.abspath(module_file))       
 
@@ -487,14 +646,24 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)                     #   NEEDED ???
-    def setStateMode(self, stateMode):
+    def setStateMode(self, stateMode: str):
+        '''Set the state mode and update its UI label.
+
+        Args:
+            stateMode (str): Mode to display and save.
+        '''
         self.stateMode = stateMode
         self.l_class.setText(stateMode)
 
 
-    #   Set State Name and Icon
     @err_catcher(name=__name__)
-    def nameChanged(self, text=None):
+    def nameChanged(self, text: Optional[str]=None):
+        '''Handles changes to the state name.
+
+        Args:
+            text (Optional[str]): The new name for the state. If None, a default name will be used.
+        '''
+        
         name = self.e_name.text()
 
         if text:
@@ -510,13 +679,18 @@ class Image_ImportClass(object):
         #   Add icon to State name
         self.state.setIcon(0, QIcon(STATE_ICON))
 
-        self.stateManager.saveImports()
-        self.stateManager.saveStatesToScene()
+        self._saveState()
 
 
-    #   Opens Media Chooser to select version
     @err_catcher(name=__name__)
-    def browse(self, setChecked=False):
+    @_batchStateSaves
+    def browse(self, setChecked: bool=False):
+        '''Opens the MediaChooser to select a version.
+
+        Args:
+            setChecked (bool): If True, will attempt to preserve the checked state of items.
+        '''
+        
         if setChecked:
             #   Get Currently Selected Item Data
             selItemData = self.getCheckedItemsData()
@@ -544,9 +718,14 @@ class Image_ImportClass(object):
                     self.onCheckboxStateChanged(newItem)
 
 
+    @err_catcher(name=__name__)
+    def openFolder(self, pos: Any):
+        '''Opens the folder containing the import path.
 
-    @err_catcher(name=__name__)                     #   TODO
-    def openFolder(self, pos):
+        Args:
+            pos (Any): The position where the folder should be opened (not used in this implementation).
+        '''
+
         path = self.getImportPath()
         if os.path.isfile(path):
             path = os.path.dirname(path)
@@ -554,8 +733,14 @@ class Image_ImportClass(object):
         self.core.openFolder(path)
 
 
-    @err_catcher(name=__name__)                     #   Look at this
-    def getImportPath(self):
+    @err_catcher(name=__name__)
+    def getImportPath(self) -> str:
+        '''Returns the current import path.
+
+        Returns:
+            str: The normalized import path if set, otherwise an empty string.
+        '''
+
         path = getattr(self, "importPath", "")
         if path:
             path = os.path.normpath(path)
@@ -564,16 +749,27 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setImportPath(self, path):                  #   Look at this
+    def setImportPath(self, path: str):
+        '''Sets the current import path.
+
+        Args:
+            path (str): The new import path to set.
+        '''
+
         self.importPath = path
         self.l_text_Current.setToolTip(path)
-        self.stateManager.saveImports()
-        self.stateManager.saveStatesToScene()
+        self._saveState()
 
 
-    #   Updates the Auto-update UI
     @err_catcher(name=__name__)
-    def autoUpdateChanged(self, checked):
+    @_batchStateSaves
+    def autoUpdateChanged(self, checked: bool):
+        '''Handles changes to the auto-update setting.
+
+        Args:
+            checked (bool): The new state of the auto-update checkbox.
+        '''
+
         self.w_importLatest.setVisible(not checked)
 
         try:
@@ -586,15 +782,23 @@ class Image_ImportClass(object):
                         ):
                         self.importLatest(refreshUi=True, selectedStates=False)
 
-            self.stateManager.saveImports()
-            self.stateManager.saveStatesToScene()
+            self._saveState()
 
         except Exception as e:
             logger.warning(f"ERROR:  AutoUpdate Change failed:\n\n{e}")
 
 
     @err_catcher(name=__name__)
-    def runSanityChecks(self, cachePath):
+    def runSanityChecks(self, cachePath: str) -> bool:
+        '''Runs sanity checks on the import.
+
+        Args:
+            cachePath (str): The path to the cache to check.
+
+        Returns:
+            bool: True if all sanity checks pass, False otherwise.
+        '''
+
         result = True
 
         if getattr(self.core.appPlugin, "hasFrameRange", True):
@@ -607,7 +811,16 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def checkFrameRange(self, cachePath):
+    def checkFrameRange(self, cachePath: str) -> bool:
+        '''Checks if the frame range of the import matches the current scene.
+
+        Args:
+            cachePath (str): The path to the cache to check.
+
+        Returns:
+            bool: True if the frame range matches or is not applicable, False otherwise.
+        '''
+
         try:
             versionInfoPath = self.getVersionInfoPath(cachePath)
 
@@ -646,6 +859,7 @@ class Image_ImportClass(object):
 
     @err_catcher(name=__name__)
     def setToolTips(self):
+        '''Describe the image import, selection, and AOV controls.'''
         tip = ("Sets the color of the\n"
                "Tools in the Fusion Comp")
         self.cb_taskColor.setToolTip(tip)
@@ -692,9 +906,17 @@ class Image_ImportClass(object):
 
     #   Opens the Custom MediaBrowser window to choose import
     @err_catcher(name=__name__)
-    def callMediaWindow(self, itemData=None):
+    def callMediaWindow(self, itemData: Any=None) -> Any:
+        '''Open the media chooser and load the selected identifier or version.
+
+        Args:
+            itemData: Optional media context to navigate to initially.
+
+        Returns:
+            True on success, False on failure, or a cancellation or empty marker.
+        '''
         #   Sets objects
-        self.mediaBrowser = self.mediaChooser.w_browser
+        self.mediaBrowser = self.fuseFuncts.mediaChooser.w_browser
         self.mediaPlayer = self.mediaBrowser.w_preview.mediaPlayer
 
         #   If passed itemData, navigate to the Media Item
@@ -703,9 +925,9 @@ class Image_ImportClass(object):
                 #   Navigate to the correct tab/table
                 self.mediaBrowser.navigateToEntity(itemData)
                 #   Get the item title
-                mediaId = (itemData.get("displayName")
+                mediaId = (itemData.get("identifier")
                         or itemData.get("mediaId")
-                        or itemData.get("identifier")
+                        or itemData.get("displayName")
                         )
 
                 #   Find and select the Identifier
@@ -720,9 +942,9 @@ class Image_ImportClass(object):
                 logger.debug("ERROR:  Unable to navigate to State's entity in the MediaBrowser")
 
         #   Connects clicked signal
-        self.mediaChooser.mediaSelected.connect(lambda selResult: self.setSelectedMedia(selResult))
+        self.fuseFuncts.mediaChooser.mediaSelected.connect(lambda selResult: self.setSelectedMedia(selResult))
         #   Calls the MediaBrowser and receives result
-        result = self.mediaChooser.exec_()
+        result = self.fuseFuncts.mediaChooser.exec_()
 
         #   If cancelled
         if result == QDialog.Rejected:
@@ -754,13 +976,20 @@ class Image_ImportClass(object):
 
     #   Sets the Selected Result from the MediaChooser
     @err_catcher(name=__name__)
-    def setSelectedMedia(self, selResult):        
+    def setSelectedMedia(self, selResult: Any):        
+        '''Store the selection emitted by the media chooser.
+
+        Args:
+            selResult: Selection type and media data from the chooser.
+        '''
         self.selResult = selResult  # Save the selected media
         
 
     #   Refreshes UI, Thumbnails, and Tooltips
     @err_catcher(name=__name__)
+    @_batchStateSaves
     def refresh(self):
+        '''Refresh the AOV tree, status, thumbnail, and tooltips.'''
         self.updateAovChnlTree()
         self.updateUi()
         # self.createAovThumbs()                #   DISABLED WHILE THREADING NOT WORKING
@@ -770,7 +999,9 @@ class Image_ImportClass(object):
 
     #   Refreshes only the UI Text and Coloring (not Thumbnails)
     @err_catcher(name=__name__)
+    @_batchStateSaves
     def updateUi(self):
+        '''Refresh version labels and status, then save the state.'''
         versions = self.checkLatestVersion()
 
         if not versions:
@@ -822,13 +1053,13 @@ class Image_ImportClass(object):
 
         getattr(self.core.appPlugin, "sm_import_updateUi", lambda x: None)(self)
 
-        self.stateManager.saveImports()
-        self.stateManager.saveStatesToScene()
+        self._saveState()
 
 
     ##   Set State Status Coloring based on statuses
     @err_catcher(name=__name__) 
     def setStateColor(self):
+        '''Update the state and button colors from version and AOV status.'''
         #   Defaults
         statusColor = COLOR_BLACK
         tip = ""
@@ -868,6 +1099,7 @@ class Image_ImportClass(object):
     #   Add color items to the combobox
     @err_catcher(name=__name__)
     def populateTaskColorCombo(self):
+        '''Populate the task color selector with Fusion's configured colors.'''
         #   Clear existing items
         self.cb_taskColor.clear()
 
@@ -890,7 +1122,9 @@ class Image_ImportClass(object):
 
     #   Populates the AOV tree and adds file data to each item
     @err_catcher(name=__name__)
+    @_batchStateSaves
     def updateAovChnlTree(self):
+        '''Rebuild the AOV and channel tree from the current import data.'''
         #   Setup UI
         self.lw_objects.setHeaderHidden(True)
         self.lw_objects.setMinimumHeight(350)
@@ -1005,7 +1239,12 @@ class Image_ImportClass(object):
 
     #   Adds Checkbox and Checkbox Selection Behavior
     @err_catcher(name=__name__)
-    def setupAovActions(self, item):
+    def setupAovActions(self, item: Any):
+        '''Initialize an AOV item's flags and saved checkbox state.
+
+        Args:
+            item: AOV tree item to initialize.
+        '''
         # Make item checkable
         item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
 
@@ -1024,19 +1263,34 @@ class Image_ImportClass(object):
 
     #   Adds Shift Collapse/Expand Behavior
     @err_catcher(name=__name__)
-    def onItemCollapsed(self, item):
+    def onItemCollapsed(self, item: Any):
+        '''Collapse descendants when Shift is held during a collapse.
+
+        Args:
+            item: Collapsed AOV tree item.
+        '''
         if QApplication.keyboardModifiers() == Qt.ShiftModifier:
             self.recursivelyCollapse(item)
 
             
     @err_catcher(name=__name__)
     def onItemExpanded(self, item: QTreeWidgetItem):
+        '''Expand descendants when Control is held during an expansion.
+
+        Args:
+            item (QTreeWidgetItem): Expanded AOV tree item.
+        '''
         if QApplication.keyboardModifiers() == Qt.ControlModifier:
             self.recursivelyExpand(item)
 
 
     @err_catcher(name=__name__)
-    def recursivelyCollapse(self, item):
+    def recursivelyCollapse(self, item: Any):
+        '''Collapse all descendants of an AOV tree item.
+
+        Args:
+            item: Parent tree item.
+        '''
         for i in range(item.childCount()):
             child = item.child(i)
             self.lw_objects.collapseItem(child)
@@ -1044,7 +1298,12 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def recursivelyExpand(self, item):
+    def recursivelyExpand(self, item: Any):
+        '''Expand all descendants of an AOV tree item.
+
+        Args:
+            item: Parent tree item.
+        '''
         for i in range(item.childCount()):
             child = item.child(i)
             self.lw_objects.expandItem(child)
@@ -1053,7 +1312,14 @@ class Image_ImportClass(object):
 
     #   Adds checkbox selection behaviours
     @err_catcher(name=__name__)
-    def onAovItemClicked(self, item, column):
+    @_batchStateSaves
+    def onAovItemClicked(self, item: Any, column: Any):
+        '''Toggle an AOV item, propagate its check state, and refresh status.
+
+        Args:
+            item: Clicked tree item.
+            column: Clicked tree column.
+        '''
         #   Get current checked state
         current_checked = self.getItemChecked(item)
         #   Reverse the checked state
@@ -1069,13 +1335,17 @@ class Image_ImportClass(object):
         self.updateAovStatus()
         self.updateUi()
 
-        self.stateManager.saveImports()
-        self.stateManager.saveStatesToScene()
+        self._saveState()
  
 
     #   Handles checkbox selection of the children and parents
     @err_catcher(name=__name__)
-    def onCheckboxStateChanged(self, item):
+    def onCheckboxStateChanged(self, item: Any):
+        '''Propagate an item's check state to its children and parents.
+
+        Args:
+            item: Changed AOV tree item.
+        '''
         checked = self.getItemChecked(item)
         item.setData(0, ITEM_ROLE_CHECKBOX, checked)
 
@@ -1093,7 +1363,13 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def _toggleCheckbox(self, item, checked):
+    def _toggleCheckbox(self, item: Any, checked: bool):
+        '''Apply a check state recursively to an item's descendants.
+
+        Args:
+            item: Parent tree item.
+            checked: Check state to apply.
+        '''
         for row in range(item.childCount()):
             child_item = item.child(row)
             self.setItemChecked(child_item, checked)
@@ -1103,7 +1379,12 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def _updateParentCheckbox(self, item):
+    def _updateParentCheckbox(self, item: Any):
+        '''Recalculate ancestor check states from their children.
+
+        Args:
+            item: Tree item whose parent should be updated.
+        '''
         parent = item.parent()
         #   Stop at the root parent
         if not parent:
@@ -1133,10 +1414,20 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getAllItems(self, useChecked=False, aovs=False):
+    def getAllItems(self, useChecked: bool=False, aovs: bool=False) -> Any:
+        '''Collect AOV tree items, optionally filtering to checked leaves.
+
+        Args:
+            useChecked (bool): Include only checked items.
+            aovs (bool): Include only leaf items.
+
+        Returns:
+            list: Matching tree items.
+        '''
         items = []
 
-        def _recursiveCollect(item):
+        def _recursiveCollect(item: Any):
+            '''Collect matching items below the supplied tree item.'''
             isLeaf = item.childCount() == 0
             if (not aovs or isLeaf) and (not useChecked or self.getItemChecked(item)=="checked"):
                 items.append(item)
@@ -1152,6 +1443,7 @@ class Image_ImportClass(object):
 
     @err_catcher(name=__name__)
     def updateAovStatus(self):
+        '''Compare checked AOVs with Fusion Loaders and update status colors.'''
         comp = self.fuseFuncts.getCurrentComp()
 
         try:
@@ -1250,11 +1542,13 @@ class Image_ImportClass(object):
 
     @err_catcher(name=__name__)                     #   TODO
     def refreshTips(self):
+        '''Refresh the state thumbnail tooltip.'''
         self.setStateThumbToolTip()
 
     
     @err_catcher(name=__name__)                     #   TODO - add more data to tooltip
     def setStateThumbToolTip(self):
+        '''Display the state UID in the thumbnail tooltip.'''
         tip = f"State UUID: {self.stateUID}"
         self.l_thumb.setToolTip(tip)
 
@@ -1268,7 +1562,19 @@ class Image_ImportClass(object):
 
         #   Get QImage from Filepath or Fallback image
     @err_catcher(name=__name__)
-    def getThumbImage(self, filePath, width=None, height=None, channel=None, allowThumb=True):
+    def getThumbImage(self, filePath: str, width: Optional[int]=None, height: Optional[int]=None, channel: Any=None, allowThumb: bool=True) -> Any:
+        '''Load a thumbnail image or return the fallback image.
+
+        Args:
+            filePath (str): Image file path.
+            width (int): Optional target width.
+            height (int): Optional target height.
+            channel: EXR channel to preview, if specified.
+            allowThumb (bool): Allow an existing thumbnail for EXR files.
+
+        Returns:
+            The loaded or fallback QImage.
+        '''
         fallbackImg = self.getFallbackQImage()
 
         try:
@@ -1299,7 +1605,15 @@ class Image_ImportClass(object):
 
     #   Gets Prism Fallback Image and Scales QImage
     @err_catcher(name=__name__)
-    def getFallbackThumb(self, width):
+    def getFallbackThumb(self, width: int) -> Any:
+        '''Scale the fallback image and return it with its display dimensions.
+
+        Args:
+            width (int): Requested display width.
+
+        Returns:
+            The image, width, and height, or an empty string on load failure.
+        '''
         try:
             fallbackQimage = self.getFallbackQImage()
         except:
@@ -1329,6 +1643,7 @@ class Image_ImportClass(object):
     #   Creates State Thumbnail using threading
     @err_catcher(name=__name__)
     def createStateThumbnail(self):
+        '''Display a fallback thumbnail and prepare the state preview image.'''
         if not hasattr(self, 'l_thumb'):
             logger.warning("ERROR: QLabel 'l_thumb' not found in UI")
             return
@@ -1564,7 +1879,15 @@ class Image_ImportClass(object):
 
     #   Replace Placeholder Thumb with Generated Thumb
     @err_catcher(name=__name__)
-    def updateThumbnail(self, item, thumbImage, new_height, new_width):
+    def updateThumbnail(self, item: Any, thumbImage: Any, new_height: int, new_width: int):
+        '''Scale a thumbnail image and apply it to a label.
+
+        Args:
+            item: Label to update.
+            thumbImage: QImage to display.
+            new_height (int): Target height.
+            new_width (int): Target width.
+        '''
 
         try:
             #   Update QLabel with New Image and Resize
@@ -1596,7 +1919,12 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def loadData(self, data):
+    def loadData(self, data: Any):
+        '''Restore image import settings and notify Prism when loading finishes.
+
+        Args:
+            data (dict): Saved state and import data.
+        '''
         self.importData = data
 
         if "statename" in data:
@@ -1627,7 +1955,16 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def makeImportData(self, context):
+    def makeImportData(self, context: str) -> Any:
+        '''Build import data for a media version and its AOVs and channels.
+
+        Args:
+            context: Media version context.
+
+        Returns:
+            True on success, an empty marker when no version exists, or an
+            empty dictionary when the base data cannot be built.
+        '''
         if not context:
             logger.warning("ERROR: There are no Versions for this Media Identifier")
             self.core.popup("There are no Versions for this Media Identifier")
@@ -1762,7 +2099,16 @@ class Image_ImportClass(object):
 
     #    Modified and combined version of Prism compGetImportSource() & compImportPasses()
     @err_catcher(name=__name__)
-    def getImportSource(self, versionDir, usePasses):
+    def getImportSource(self, versionDir: str, usePasses: bool) -> Any:
+        '''Find source paths and frame ranges under a media version directory.
+
+        Args:
+            versionDir (str): Version directory.
+            usePasses (bool): Discover sources in AOV directories.
+
+        Returns:
+            list: Source path, first frame, and last frame for each source.
+        '''
         sourceData = []
 
         if usePasses:
@@ -1813,7 +2159,15 @@ class Image_ImportClass(object):
     
 
     @err_catcher(name=__name__)
-    def getSequenceData(self, sourceDir):
+    def getSequenceData(self, sourceDir: str) -> tuple[Any, ...]:
+        '''Find the first media sequence in a directory or redirect.
+
+        Args:
+            sourceDir (str): Source directory.
+
+        Returns:
+            tuple: Sequence name and its files.
+        '''
         #   Handle
         if self.getLinkedFilepath(sourceDir):
             files = self.getLinkedFilepath(sourceDir)
@@ -1832,7 +2186,15 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getLinkedFilepath(self, sourceDir):
+    def getLinkedFilepath(self, sourceDir: str) -> Any:
+        '''Read the source directory's redirect file, if it exists.
+
+        Args:
+            sourceDir (str): Directory to inspect.
+
+        Returns:
+            list or None: Redirect contents in a list, or None without a redirect.
+        '''
         redirectFile = os.path.join(sourceDir, "REDIRECT.txt")
         if os.path.exists(redirectFile):
             with open(redirectFile, "r") as rdFile:
@@ -1843,7 +2205,15 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getAovNamesFromAovDict(self, aovDict:list) -> list:
+    def getAovNamesFromAovDict(self, aovDict:list[Any]) -> list[Any]:
+        '''Extract AOV names from media context entries.
+
+        Args:
+            aovDict (list): AOV context entries.
+
+        Returns:
+            list or None: AOV names, or None if extraction fails.
+        '''
         try:
             aovNames = []
             for aovItem in aovDict:
@@ -1855,18 +2225,35 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setItemData(self, item, data):
+    def setItemData(self, item: Any, data: Any):
+        '''Store import data on an AOV tree item.
+
+        Args:
+            item: Tree item to update.
+            data: Import data to store.
+        '''
         item.setData(0, ITEM_ROLE_DATA, data)
 
 
     @err_catcher(name=__name__)
-    def getItemData(self, item):
+    def getItemData(self, item: Any) -> Any:
+        '''Return the import data stored on an AOV tree item.
+
+        Args:
+            item: Tree item to read.
+        '''
         return item.data(0, ITEM_ROLE_DATA)
     
 
     #   Sets item checkbox and saves it to the item data
     @err_catcher(name=__name__)
-    def setItemChecked(self, item, checked):
+    def setItemChecked(self, item: Any, checked: bool):
+        '''Set an AOV check state and persist it in the matching file data.
+
+        Args:
+            item: Tree item to update.
+            checked: String or Qt check state to apply.
+        '''
         if isinstance(checked, str):
             checked_str = checked
             checked_qt = self.strToQtChecked(checked)
@@ -1887,12 +2274,16 @@ class Image_ImportClass(object):
         if matching_fileData:
             matching_fileData["stateChecked"] = checked_str
 
-        self.stateManager.saveImports()
-        self.stateManager.saveStatesToScene()
+        self._saveState()
 
 
     @err_catcher(name=__name__)
-    def getItemChecked(self, item):
+    def getItemChecked(self, item: Any) -> Any:
+        '''Return an AOV item's stored check state as a string, if available.
+
+        Args:
+            item: Tree item to read.
+        '''
         checked_raw = item.data(0, ITEM_ROLE_CHECKBOX)
         if not checked_raw:
             return None
@@ -1910,7 +2301,15 @@ class Image_ImportClass(object):
     
 
     @err_catcher(name=__name__)
-    def qtCheckedToStr(self, checked_qt):
+    def qtCheckedToStr(self, checked_qt: bool) -> Any:
+        '''Convert a Qt check state to its saved string representation.
+
+        Args:
+            checked_qt: Qt check state to convert.
+
+        Returns:
+            str: The corresponding check state string.
+        '''
         if isinstance(checked_qt, Qt.CheckState):
             if checked_qt == Qt.Checked:
                 checked_str = "checked"
@@ -1926,7 +2325,15 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def strToQtChecked(self, checked_str):
+    def strToQtChecked(self, checked_str: bool) -> Any:
+        '''Convert a saved check state string to a Qt check state.
+
+        Args:
+            checked_str: Check state string to convert.
+
+        Returns:
+            The corresponding Qt check state, or an error marker for non-strings.
+        '''
         if isinstance(checked_str, str):
             if checked_str == "checked":
                 checked_qt = Qt.Checked
@@ -1942,17 +2349,29 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def setItemStatusColor(self, item, color):
+    def setItemStatusColor(self, item: Any, color: Any):
+        '''Store a status color on an AOV tree item.
+
+        Args:
+            item: Tree item to update.
+            color: Color to store.
+        '''
         item.setData(0, ITEM_ROLE_COLOR, color)
 
 
     @err_catcher(name=__name__)
-    def getItemStatusColor(self, item):
+    def getItemStatusColor(self, item: Any) -> Any:
+        '''Return the status color stored on an AOV tree item.
+
+        Args:
+            item: Tree item to read.
+        '''
         return item.data(0, ITEM_ROLE_COLOR)
     
 
     @err_catcher(name=__name__)
-    def getCheckedItemsData(self):
+    def getCheckedItemsData(self) -> Any:
+        '''Return import data for checked leaf items in the AOV tree.'''
         selItemData = []
         selItems = self.getAllItems(useChecked=True, aovs=True)
         if selItems:
@@ -1965,7 +2384,15 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getMatchingDataFromItem(self, item):
+    def getMatchingDataFromItem(self, item: Any) -> Any:
+        '''Find the saved file entry corresponding to an AOV tree item.
+
+        Args:
+            item: Tree item containing a file UID.
+
+        Returns:
+            The matching file data, or None if no match exists.
+        '''
         itemData = self.getItemData(item)
         if not itemData:
             return None
@@ -1982,7 +2409,15 @@ class Image_ImportClass(object):
         
 
     @err_catcher(name=__name__)
-    def getMatchingItemFromData(self, Data):
+    def getMatchingItemFromData(self, Data: Any) -> Any:
+        '''Find the first AOV leaf matching the supplied media context.
+
+        Args:
+            Data: Media fields to match.
+
+        Returns:
+            The matching tree item, or None if no match exists.
+        '''
         keys = ["aov", "channel", "identifier", "itemType", 
                 "mediaType", "project_name", "sequence", "shot", "asset", "type"]
 
@@ -2003,7 +2438,16 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def getImageExtension(self, context=None, basefile=None):
+    def getImageExtension(self, context: Optional[str]=None, basefile: Optional[str]=None) -> Any:
+        '''Get a lowercase media extension from a file path or context.
+
+        Args:
+            context: Optional media context containing an extension.
+            basefile (str): Optional file path, preferred over the context.
+
+        Returns:
+            str or None: Extension, or None if it cannot be determined.
+        '''
         try:
             if basefile:
                 _, extension = os.path.splitext(basefile)
@@ -2031,7 +2475,12 @@ class Image_ImportClass(object):
 
     #   Colors State Tools in the Comp
     @err_catcher(name=__name__)
-    def setToolColor(self, color):
+    def setToolColor(self, color: str):
+        '''Apply the selected task color to this state's Fusion tools.
+
+        Args:
+            color (str): Name in the Fusion tools color dictionary.
+        '''
         comp = self.fuseFuncts.getCurrentComp()
 
         try:
@@ -2057,8 +2506,7 @@ class Image_ImportClass(object):
             #   Color tool
             self.fuseFuncts.colorTools(toolsToColor, colorRGB)
 
-            self.stateManager.saveImports()
-            self.stateManager.saveStatesToScene()
+            self._saveState()
 
         except Exception as e:
             logger.warning(f"ERROR:  Unable to Set Tool Color in Comp:\n\n{e}")
@@ -2067,6 +2515,7 @@ class Image_ImportClass(object):
     #   Centers Flow View on Tool
     @err_catcher(name=__name__)
     def focusView(self):
+        '''Focus the flow view on the first versioned tool for this state.'''
         comp = self.fuseFuncts.getCurrentComp()
 
         try:
@@ -2086,6 +2535,7 @@ class Image_ImportClass(object):
     #   Selects all Tools of the State
     @err_catcher(name=__name__)
     def selectTools(self):
+        '''Select this state's tools in the Fusion flow view.'''
         try:
             #   Get Fusion objects
             comp = self.fuseFuncts.getCurrentComp()
@@ -2110,7 +2560,19 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def imageImport(self, importData, update=False, path=None, settings=None):
+    def imageImport(self, importData: Dict[str, Any], update: bool=False, path: Optional[str]=None, settings: Optional[dict[str, Any]]=None) -> Any:
+        '''Run Prism callbacks and import image data into Fusion.
+
+        Args:
+            importData (dict): Media and file data to import.
+            update (bool): Update argument supplied by Prism.
+            path (str): Optional import path for callbacks and checks.
+            settings (dict): Optional settings supplied by Prism.
+
+        Returns:
+            Whether the import proceeded, or None if it could not proceed.
+        '''
+        logger.debug("Importing image media", path=path, update=update)
         result = True
         if self.stateManager.standalone:
             return result
@@ -2167,8 +2629,7 @@ class Image_ImportClass(object):
         self.core.callback("postImport", **kwargs)
 
         # self.setImportPath(impFileName)
-        self.stateManager.saveImports()
-        self.stateManager.saveStatesToScene()
+        self._saveState()
 
         #   Show version update popup if enabled
         if self.useUpdatePopup and result == "updated":
@@ -2179,7 +2640,13 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def showUpdatePopup(self, updateMsgList, parent=None):
+    def showUpdatePopup(self, updateMsgList: bool, parent: Any=None):
+        '''Show a dialog listing import updates.
+
+        Args:
+            updateMsgList: Update message rows to display.
+            parent: Optional parent widget.
+        '''
         parent = parent or getattr(self.core, "messageParent", None)
 
         dialog = UpdateDialog(updateMsgList, parent)
@@ -2187,7 +2654,13 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def importAll(self, refreshUi=False):
+    @_batchStateSaves
+    def importAll(self, refreshUi: bool=False):
+        '''Import all image channels, applying the CryptoMatte preference.
+
+        Args:
+            refreshUi (bool): Refresh version status after importing.
+        '''
         #   Make Copy of Import Data
         importData = self.importData.copy()
 
@@ -2285,12 +2758,20 @@ class Image_ImportClass(object):
         #   Call the AOV coloring after toggling
         self.updateAovStatus()
 
-        self.stateManager.saveImports()
-        self.stateManager.saveStatesToScene()
+        self._saveState()
 
 
     @err_catcher(name=__name__)
-    def importSelected(self, refreshUi=True):
+    @_batchStateSaves
+    def importSelected(self, refreshUi: bool=True) -> bool:
+        '''Import checked AOV and channel items.
+
+        Args:
+            refreshUi (bool): Refresh version status after importing.
+
+        Returns:
+            bool or None: False if no items are selected; otherwise None.
+        '''
         importData = self.importData.copy()
 
         selItemData = []
@@ -2318,12 +2799,16 @@ class Image_ImportClass(object):
         #   Call the AOV coloring after toggling
         self.updateAovStatus()
 
-        self.stateManager.saveImports()
-        self.stateManager.saveStatesToScene()
+        self._saveState()
 
 
     @err_catcher(name=__name__)
-    def checkLatestVersion(self):
+    def checkLatestVersion(self) -> Any:
+        '''Get current and latest version information and update path tooltips.
+
+        Returns:
+            tuple or None: Current and latest version data, or None on failure.
+        '''
         try:
             path = self.getImportPath()
             curVerData = {"version": self.importData["version"], "path": path}
@@ -2354,7 +2839,18 @@ class Image_ImportClass(object):
     
 
     @err_catcher(name=__name__)
-    def importLatest(self, refreshUi=True, selectedStates=True, setChecked=False):
+    @_batchStateSaves
+    def importLatest(self, refreshUi: bool=True, selectedStates: bool=True, setChecked: bool=False) -> Any:
+        '''Load the latest media version and import its selected or all items.
+
+        Args:
+            refreshUi (bool): Refresh status and thumbnail after importing.
+            selectedStates (bool): Import checked items instead of all items.
+            setChecked (bool): Restore matching checked items in the new version.
+
+        Returns:
+            True on success, False on failure, or the empty-version marker.
+        '''
         importIdentifier = self.importData.copy()
 
         if setChecked:
@@ -2404,7 +2900,12 @@ class Image_ImportClass(object):
 
 
     @err_catcher(name=__name__)
-    def preDelete(self, item):
+    def preDelete(self, item: Any):
+        '''Offer to delete the Fusion Loaders associated with this state.
+
+        Args:
+            item: State item supplied by the deletion callback.
+        '''
         comp = self.fuseFuncts.getCurrentComp()
 
         if not self.core.uiAvailable:
@@ -2426,7 +2927,8 @@ class Image_ImportClass(object):
                
 
     @err_catcher(name=__name__)
-    def getStateProps(self):
+    def getStateProps(self) -> Any:
+        '''Update and return the import data saved by the State Manager.'''
         self.importData["statename"] = self.e_name.text()
         self.importData["statemode"] = self.stateMode
         self.importData["filepath"] = self.getImportPath()
@@ -2447,22 +2949,26 @@ class Image_ImportClass(object):
 
 
 class ReadMediaDialog(QDialog):
+    '''Select a media version or import the latest version of identifiers.'''
 
     mediaSelected = Signal(object)
 
-    def __init__(self, state, core):
+    def __init__(self, state: 'Image_ImportClass', core: 'PrismCore'):
         super(ReadMediaDialog, self).__init__()
-        self.state = state
-        self.stateManager = self.state.stateManager
-        self.fuseFuncts = self.state.fuseFuncts
-        self.core = core
+        self.state:QTreeWidgetItem = state
+        self.stateManager:StateManager = self.state.stateManager
+        self.fuseFuncts:Prism_Fusion_Functions = self.state.fuseFuncts
+        self.core:PrismCore = core
 
         self.isValid = False
+        self.chooserGlPlayer = None
+
         self.setupUi()
 
 
     @err_catcher(name=__name__)
     def setupUi(self):
+        '''Build the media chooser and connect its selection controls.'''
         title = "Select Media"
         self.setWindowTitle(title)
         self.core.parentWindow(self)
@@ -2470,6 +2976,16 @@ class ReadMediaDialog(QDialog):
         import MediaBrowser
         self.w_browser = MediaBrowser.MediaBrowser(core=self.core)
         self.w_browser.headerHeightSet = True
+
+        player:PreviewPlayer_GL = self.w_browser.w_preview.mediaPlayer
+
+        if (getattr(self.w_browser, "projectBrowser", None) is None
+                and callable(getattr(player, "checkMediaTabActive", None))
+                and callable(getattr(player, "onTabChanged", None))):
+            self.chooserGlPlayer = player
+            player.checkMediaTabActive = self.isVisible
+            player.timer_cacheRescan.timeout.disconnect(player.checkRescan)
+            # player.timer_cacheRescan.timeout.connect(self.checkChooserPreviewRescan)
 
         ##   Disconnect native function of showing versionInfo, and connect to import the version
         #   This is disabled unless the main code gets something connected to the ID table list widget
@@ -2531,9 +3047,47 @@ class ReadMediaDialog(QDialog):
         self.bb_main.setToolTip(tip)
 
 
+    #   Handles the Show Event for the Dialog
+    def showEvent(self, event):
+        '''Resume the chooser preview when the dialog is shown.
+
+        Args:
+            event: Qt show event.
+        '''
+        super(ReadMediaDialog, self).showEvent(event)
+
+        player = self.chooserGlPlayer
+
+        if player:
+            player.onTabChanged(0)
+            if player.cacheRescanEnabled and player.MediaData.mediaFiles:
+                player.timer_cacheRescan.start(player.rescanIntervalMs)
+
+
+    #   Handles the Hide Event for the Dialog
+    def hideEvent(self, event):
+        '''Stop the chooser preview rescan when the dialog is hidden.
+
+        Args:
+            event: Qt hide event.
+        '''
+        super(ReadMediaDialog, self).hideEvent(event)
+
+        player = self.chooserGlPlayer
+        
+        if player:
+            player.timer_cacheRescan.stop()
+            player.onTabChanged(0)
+
+
     #   Handles clicked buttons
     @err_catcher(name=__name__)
-    def buttonClicked(self, button):
+    def buttonClicked(self, button: Any):
+        '''Handle the media chooser's import, browser, and cancel buttons.
+
+        Args:
+            button: Clicked button or selection action.
+        '''
         if button == "select" or button.text() == "Import Selected":
             self.handelImportButton()
         elif button.text() == "Import Custom":
@@ -2549,6 +3103,7 @@ class ReadMediaDialog(QDialog):
 
     #   Handles if the Import Selected buton clicked
     def handelImportButton(self):
+        '''Load the selected version or import multiple selected identifiers.'''
         selectedItems = self.w_browser.tw_identifier.selectedItems()
 
         if len(selectedItems) == 0:
@@ -2579,7 +3134,12 @@ class ReadMediaDialog(QDialog):
 
     #   Add custom RCL list to Identifier list
     @err_catcher(name=__name__)
-    def customRclList(self, pos):
+    def customRclList(self, pos: Any):
+        '''Show the import action for selected media identifiers.
+
+        Args:
+            pos: Context-menu position in the identifier tree.
+        '''
         selectedItems = self.w_browser.tw_identifier.selectedItems()
 
         rcmenu = QMenu(self)
@@ -2593,7 +3153,12 @@ class ReadMediaDialog(QDialog):
 
     #   Handle import from custom RCL
     @err_catcher(name=__name__)
-    def handleRclImport(self, selectedItems):
+    def handleRclImport(self, selectedItems: list[Any]):
+        '''Import one selected identifier or create states for multiple items.
+
+        Args:
+            selectedItems (list): Selected identifier tree items.
+        '''
         #   Close Dialogue
         self.reject()
 
@@ -2611,7 +3176,13 @@ class ReadMediaDialog(QDialog):
 
     #   Sends data back to the main code to import the latest version
     @err_catcher(name=__name__)
-    def ident_dblClk(self, item, column=None):
+    def ident_dblClk(self, item: Any, column: Any=None):
+        '''Select an identifier for latest-version import.
+
+        Args:
+            item: Identifier tree item.
+            column: Optional column supplied by the signal.
+        '''
         #   Get Item Data
         data = item.data(0, Qt.UserRole)
 
@@ -2627,7 +3198,12 @@ class ReadMediaDialog(QDialog):
 
     #   Sends data back to main code to populate the version
     @err_catcher(name=__name__)
-    def ver_dblClk(self, item):
+    def ver_dblClk(self, item: Any):
+        '''Select the currently displayed media version for import.
+
+        Args:
+            item: Version item supplied by the signal.
+        '''
         data = self.w_browser.getCurrentSource()
 
         if not data:
@@ -2650,6 +3226,7 @@ class ReadMediaDialog(QDialog):
 
     @err_catcher(name=__name__)
     def openProjectBrowser(self):
+        '''Open the Libraries tab in Prism's Project Browser.'''
         self.core.projectBrowser()
         if self.core.pb:
             self.core.pb.showTab("Libraries")
@@ -2658,7 +3235,16 @@ class ReadMediaDialog(QDialog):
 
 #   For the AOV list colored icons
 class statusColorDelegate(QStyledItemDelegate):
-    def paint(self, painter, option, index):
+    '''Paint an AOV item's stored status color beside its normal content.'''
+
+    def paint(self, painter: Any, option: Any, index: int):
+        '''Paint the item and its optional status color indicator.
+
+        Args:
+            painter: Qt painter used for the item.
+            option: Item painting options.
+            index: Model index containing the status color.
+        '''
         # Call the default painting method
         super().paint(painter, option, index)
 
@@ -2745,7 +3331,9 @@ class statusColorDelegate(QStyledItemDelegate):
 
 #	Popup for update message
 class UpdateDialog(QDialog):
-    def __init__(self, updateMsgList, parent=None):
+    '''Display import update messages in a two-column table.'''
+
+    def __init__(self, updateMsgList: bool, parent: Any=None):
         super().__init__(parent)
         self.setWindowTitle("Update Information")
 

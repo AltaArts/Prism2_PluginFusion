@@ -46,10 +46,10 @@
 --
 -- ###########################################################################
 
+-- Dispatch composition open and close events to the corresponding Prism scripts.
 
 {
     Event {
-        -- Add a new event that intercepts the AddTool{} Action
         Action = "Comp_Close",
         Targets = {
             Composition = {

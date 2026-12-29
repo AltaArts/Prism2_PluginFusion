@@ -34,7 +34,7 @@
 
 import os
 import re
-import logging
+from Prism_Fusion_Logger import getLogger
 
 from qtpy.QtCore import *
 from qtpy.QtGui import *
@@ -45,15 +45,16 @@ from PrismUtils.Decorators import err_catcher
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple
+from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Sequence, Any
 if TYPE_CHECKING:
-    pass
+    from PrismCore import PrismCore
+    from ProjectScripts.StateManager import StateManager
 else:
     Tool_ = Any
     Composition_ = Any
     FlowView_ = Any
 
-logger = logging.getLogger(__name__)
+logger = getLogger("USD MATERIAL")
 
 scriptDir = os.path.dirname(os.path.dirname(__file__))
 STATE_ICON = os.path.join(scriptDir, "Icons", "Material.png")
@@ -76,6 +77,13 @@ TEXTYPES = {"color": ["diffuse", "diff", "color", "base color", "basecolor", "al
 
 
 class USD_MaterialClass(object):
+    '''Manage USD materials created from MaterialX files or texture sets.
+
+    API:
+        setup initializes the state; createUsdMaterial creates or updates tools.
+        getStateProps provides the data saved by the State Manager.
+    '''
+
     className = "USD_Material"
     listType = "Import"
     stateCategories = {"Import3d": [{"label": className, "stateType": className}]}
@@ -83,15 +91,31 @@ class USD_MaterialClass(object):
     @err_catcher(name=__name__)
     def setup(
         self,
-        state,
-        core,
-        stateManager,
-        node=None,
-        importPath=None,
-        stateData=None,
-        openProductsBrowser=True,
-        settings=None,
-        ):
+        state: Any,
+        core: 'PrismCore',
+        stateManager: 'StateManager',
+        node: Any=None,
+        importPath: Optional[str]=None,
+        stateData: Optional[dict[str, Any]]=None,
+        openProductsBrowser: bool=True,
+        settings: Optional[dict[str, Any]]=None,
+        ) -> Optional[bool]:
+        '''Initialize the material state and restore any saved settings.
+
+        Args:
+            state: State Manager tree item.
+            core: Prism core instance.
+            stateManager: Owning State Manager.
+            node: Optional Fusion node supplied by Prism.
+            importPath (str): Optional material path to validate.
+            stateData (dict): Previously saved state settings, if present.
+            openProductsBrowser (bool): Compatibility argument supplied by Prism.
+            settings (dict): Optional settings supplied by Prism.
+
+        Returns:
+            bool or None: False for an unsupported path; otherwise None.
+        '''
+        logger.debug("Initializing USD material state", path=importPath, restored=stateData is not None)
 
         self.core = core
         self.state = state
@@ -142,6 +166,7 @@ class USD_MaterialClass(object):
 
     @err_catcher(name=__name__)
     def setupUI(self):
+        '''Configure the material controls, texture table, and task colors.'''
         #   Hide unused Items
         self.l_name.setVisible(False)
         self.e_name.setVisible(False)
@@ -177,7 +202,12 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def loadData(self, data):
+    def loadData(self, data: Any):
+        '''Restore saved material settings and notify Prism when loading finishes.
+
+        Args:
+            data (dict): Saved state properties.
+        '''
         if "stateName" in data:
             self.stateName = data["stateName"]
         if "stateUID" in data:
@@ -214,6 +244,7 @@ class USD_MaterialClass(object):
 
     @err_catcher(name=__name__)
     def connectEvents(self):
+        '''Connect material controls to their selection and import handlers.'''
         # self.e_name.textChanged.connect(self.nameChanged)
         # self.e_name.editingFinished.connect(self.nameChanged)
         self.b_browse.clicked.connect(self.browse)  #   "Browser Button"
@@ -228,6 +259,7 @@ class USD_MaterialClass(object):
 
     @err_catcher(name=__name__)
     def toolTips(self):
+        '''Set tooltips describing the material and texture controls.'''
         tip = "Select Color of associated Tools."
         self.l_class.setToolTip(tip)
         self.cb_taskColor.setToolTip(tip)
@@ -258,13 +290,22 @@ class USD_MaterialClass(object):
 
     #   Checks if image format is supported
     @err_catcher(name=__name__)
-    def isSupportedFormat(self, fileName):
+    def isSupportedFormat(self, fileName: str) -> bool:
+        '''Check whether a file has a supported material or texture extension.
+
+        Args:
+            fileName (str): File path or name to check.
+
+        Returns:
+            bool: True if the extension is supported.
+        '''
         ext = os.path.splitext(fileName)[-1].lower()
         return ext in SUPPORTEDFORMATS
     
 
     @err_catcher(name=__name__)
     def updateUi(self):
+        '''Refresh the material controls and status, then save the state.'''
         comp = self.fuseFuncts.getCurrentComp()
 
         #   Gets method from FusFuncts if it exists
@@ -301,14 +342,24 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def setStateMode(self, stateMode):
+    def setStateMode(self, stateMode: str):
+        '''Set the material mode and refresh the UI.
+
+        Args:
+            stateMode (str): Material mode to display.
+        '''
         self.stateMode = stateMode
         self.l_class.setText(stateMode)
         self.updateUi()
 
 
     @err_catcher(name=__name__)
-    def nameChanged(self, text=None):
+    def nameChanged(self, text: Optional[str]=None):
+        '''Update the displayed state name and save it.
+
+        Args:
+            text (str): Material name, or None to use the name editor.
+        '''
         if not text:
             name = self.e_name.text()
         else:
@@ -327,7 +378,12 @@ class USD_MaterialClass(object):
 
     #   Sets State Status Color on SM list
     @err_catcher(name=__name__)
-    def setStateColor(self, status):
+    def setStateColor(self, status: str):
+        '''Set the state status color and repaint the import tree.
+
+        Args:
+            status (str): Status name, such as "ok", "warning", or "error".
+        '''
         if status == "ok":
             statusColor = QColor(0, 130, 0)
         elif status == "warning":
@@ -343,6 +399,7 @@ class USD_MaterialClass(object):
 
     @err_catcher(name=__name__)
     def populateTaskColorCombo(self):
+        '''Populate the task color selector with Fusion's configured colors.'''
         #   Clear existing items
         self.cb_taskColor.clear()
 
@@ -360,7 +417,12 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def setToolColor(self, color):
+    def setToolColor(self, color: str):
+        '''Apply a configured task color to this state's Fusion tools.
+
+        Args:
+            color (str): Name of a color in the Fusion tools color dictionary.
+        '''
         comp = self.fuseFuncts.getCurrentComp()
         #   Get rgb color from dict
         colorRGB = self.fuseFuncts.fusionToolsColorsDict[color]
@@ -378,7 +440,12 @@ class USD_MaterialClass(object):
 
     #   Gets the Project Texture dir from pipeline config
     @err_catcher(name=__name__)
-    def findProjectTexDir(self):
+    def findProjectTexDir(self) -> Any:
+        '''Find the project texture directory, falling back to the project path.
+
+        Returns:
+            The resolved directory, or None if neither path is available.
+        '''
         #   Get current project
         if "prism_project" in os.environ and os.path.exists(os.environ["prism_project"]):
             curPrj = os.environ["prism_project"]
@@ -399,6 +466,7 @@ class USD_MaterialClass(object):
     #   From Browser Button
     @err_catcher(name=__name__)
     def browse(self):
+        '''Select material files from Libraries and import the selection.'''
         #   Get import paths from Libraries window
         paths = self.launchLibBrowser()
 
@@ -424,7 +492,12 @@ class USD_MaterialClass(object):
 
     #   Launch Libraries window and return selected Import Path(s)
     @err_catcher(name=__name__)
-    def launchLibBrowser(self):
+    def launchLibBrowser(self) -> Any:
+        '''Request asset paths from the Libraries plugin.
+
+        Returns:
+            The selected paths, or None if selection fails or is cancelled.
+        '''
         try:
             #   Get Libraries Plugin
             libs = self.core.getPlugin("Libraries")
@@ -455,6 +528,7 @@ class USD_MaterialClass(object):
     #   Opens File Explorer to pick texture files
     @err_catcher(name=__name__)
     def openExplorer(self):
+        '''Select material files in a file dialog and import the selection.'''
         options = QFileDialog.Options()
         options |= QFileDialog.DontUseNativeDialog
         dialog = QFileDialog()
@@ -504,6 +578,7 @@ class USD_MaterialClass(object):
     #   Updates Material Tool or adds the Tool if it is not in the Comp
     @err_catcher(name=__name__)
     def reImport(self):
+        '''Recreate or update the material tool for the current state mode.'''
         comp = self.fuseFuncts.getCurrentComp()
 
         exists = Fus.toolExists(comp, self.stateUID)
@@ -524,7 +599,12 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def openFolder(self, pos):
+    def openFolder(self, pos: Any):
+        '''Open the current import's folder from the browse button menu.
+
+        Args:
+            pos: Context-menu position supplied by the UI signal.
+        '''
         path = self.getImportPath()
         if os.path.isfile(path):
             path = os.path.dirname(path)
@@ -533,7 +613,8 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def getImportPath(self):
+    def getImportPath(self) -> Any:
+        '''Return the normalized import path, or an empty string if unset.'''
         path = getattr(self, "importPath", "")
         if path:
             path = os.path.normpath(path)
@@ -542,7 +623,12 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def setImportPath(self, path):
+    def setImportPath(self, path: str):
+        '''Save the import path and refresh the state UI.
+
+        Args:
+            path (str): Path to store for the import.
+        '''
         self.importPath = path
         self.stateManager.saveImports()
         self.updateUi()
@@ -550,7 +636,16 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def importMatX(self, importPath, update=False):
+    def importMatX(self, importPath: str, update: bool=False) -> Any:
+        '''Create or update a MaterialX tool and save the material state.
+
+        Args:
+            importPath (str): Path to the MaterialX file.
+            update (bool): Requested update mode; tool existence is checked again.
+
+        Returns:
+            The import result, or None if the import cannot proceed.
+        '''
         comp = self.fuseFuncts.getCurrentComp()
 
         result = True
@@ -620,7 +715,14 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def importTextureSet(self, textureFiles):
+    def importTextureSet(self, textureFiles: Sequence[str]):
+        '''Load selected textures into the material state.
+
+        A single selected file is used to find matching files in its directory.
+
+        Args:
+            textureFiles (Sequence[str]): Selected texture file paths.
+        '''
         #   Configure UI
         self.setStateMode("USD Material")
         self.gb_textures.show()
@@ -661,7 +763,16 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def getTextureSet(self, fileList, knownFilename):
+    def getTextureSet(self, fileList: Sequence[str], knownFilename: str) -> Optional[list[str]]:
+        '''Find files sharing the known texture's first two name components.
+
+        Args:
+            fileList (Sequence[str]): Candidate file paths.
+            knownFilename (str): Selected texture path used as the reference.
+
+        Returns:
+            list[str] or None: Matching paths, or None if the set could not be determined.
+        '''
         try:
             # Extract the dir and basename of the known file
             known_dir = os.path.dirname(knownFilename)
@@ -684,7 +795,16 @@ class USD_MaterialClass(object):
 
     #   Match map type to texture files
     @err_catcher(name=__name__)
-    def matchTexType(self, fileName, fileList):
+    def matchTexType(self, fileName: str, fileList: Sequence[str]) -> Optional[str]:
+        '''Match a texture name against the configured map type keywords.
+
+        Args:
+            fileName (str): Texture file name to classify.
+            fileList (Sequence[str]): Texture paths used to find the common name prefix.
+
+        Returns:
+            str or None: Matching map type, or None if no keyword matches.
+        '''
         #   Get basename without extension
         baseName = os.path.splitext(fileName)[0]
 
@@ -710,7 +830,15 @@ class USD_MaterialClass(object):
 
 
 #   Returns string of the common part of names
-    def findCommonPrefix(self, baseNameList):
+    def findCommonPrefix(self, baseNameList: Sequence[str]) -> str:
+        '''Find the common name prefix and use it to set the material name.
+
+        Args:
+            baseNameList (Sequence[str]): Texture base names to compare.
+
+        Returns:
+            str: The common prefix, or an empty string for an empty list.
+        '''
         if not baseNameList:
             return ""
         
@@ -736,7 +864,12 @@ class USD_MaterialClass(object):
 
     #   RCL menu for texture file list
     @err_catcher(name=__name__)
-    def showContextMenu(self, pos):
+    def showContextMenu(self, pos: Any):
+        '''Show texture list actions appropriate to the clicked position.
+
+        Args:
+            pos: Position within the texture table.
+        '''
         # Create the context menu
         menu = QMenu(self.tw_textureFiles)
 
@@ -757,7 +890,12 @@ class USD_MaterialClass(object):
 
     # Receive the texture list and populate the table
     @err_catcher(name=__name__)
-    def populateTextList(self, textureFiles):
+    def populateTextList(self, textureFiles: Sequence[str]):
+        '''Populate the texture table with supported files and guessed maps.
+
+        Args:
+            textureFiles (Sequence[str]): Texture file paths to add.
+        '''
         # Clear the table
         self.tw_textureFiles.setRowCount(0)
 
@@ -806,6 +944,7 @@ class USD_MaterialClass(object):
 
     @err_catcher(name=__name__)
     def refreshTexList(self):
+        '''Rebuild the texture table from the state's saved texture data.'''
         # Clear the table
         self.tw_textureFiles.setRowCount(0)
 
@@ -856,6 +995,7 @@ class USD_MaterialClass(object):
     #   Clears all items from list
     @err_catcher(name=__name__)
     def clearTextureList(self):
+        '''Clear the saved textures and refresh the table.'''
         #   Clear the list widget
         self.tw_textureFiles.clearContents()
         #   Reset textureFiles
@@ -867,6 +1007,7 @@ class USD_MaterialClass(object):
     #   Removes texture file from list
     @err_catcher(name=__name__)
     def removeSelectedItems(self):
+        '''Remove selected texture rows and refresh the table.'''
         # Get the selected items (QTableWidgetItems)
         selItems = self.tw_textureFiles.selectedItems()
 
@@ -892,6 +1033,7 @@ class USD_MaterialClass(object):
     # Saves the table content to self.textureFiles
     @err_catcher(name=__name__)
     def saveTexList(self):
+        '''Save the texture table's map, file, and path values to the state.'''
         self.textureFiles = []  # Clear the current list
 
         # Loop through the rows in the table
@@ -921,7 +1063,12 @@ class USD_MaterialClass(object):
 
     #   Updates map in textureFiles
     @err_catcher(name=__name__)
-    def updateTexType(self, row):
+    def updateTexType(self, row: int):
+        '''Update a texture row's map type and save the table.
+
+        Args:
+            row (int): Row whose map selection changed.
+        '''
         # Get the combo box in the given row
         combo = self.tw_textureFiles.cellWidget(row, 0)
         if combo:
@@ -933,7 +1080,18 @@ class USD_MaterialClass(object):
 
     #   Creates the material using textures
     @err_catcher(name=__name__)
-    def createUsdMaterial(self, update=False, path=None, settings=None):
+    def createUsdMaterial(self, update: bool=False, path: Optional[str]=None, settings: Optional[dict[str, Any]]=None) -> Any:
+        '''Create or update a USD material from the mapped texture files.
+
+        Args:
+            update (bool): Update the existing material tool.
+            path (str): Optional path supplied by Prism.
+            settings (dict): Optional settings supplied by Prism.
+
+        Returns:
+            The import result, or None if the import cannot proceed.
+        '''
+        logger.debug("Creating USD material", path=path, update=update)
         result = True
 
         if self.stateManager.standalone:
@@ -997,12 +1155,18 @@ class USD_MaterialClass(object):
     #   Centers Flow View on Tool
     @err_catcher(name=__name__)
     def focusView(self):
+        '''Focus the Fusion flow view on this state's tool.'''
         self.fuseFuncts.sm_view_FocusStateTool(self.stateUID)
 
 
     #   Called from StateManager when deleting state
     @err_catcher(name=__name__)
-    def preDelete(self, item=None):
+    def preDelete(self, item: Any=None):
+        '''Offer to delete the material and connected textures with the state.
+
+        Args:
+            item: State item supplied by the deletion callback, if any.
+        '''
         comp = self.fuseFuncts.getCurrentComp()
         try:
             #   Defaults to Delete the Node
@@ -1041,7 +1205,8 @@ class USD_MaterialClass(object):
 
 
     @err_catcher(name=__name__)
-    def getStateProps(self):
+    def getStateProps(self) -> Any:
+        '''Return the material properties saved by the State Manager.'''
         stateProps = {
             "stateName": self.stateName,
             "stateUID": self.stateUID,

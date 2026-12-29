@@ -55,11 +55,9 @@ import re
 import math
 import glob
 import shutil
-import logging
 import time
-# from ctypes import WinDLL
 from collections import defaultdict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional, Any, Dict
 
 
 import BlackmagicFusion as bmd
@@ -72,30 +70,38 @@ from qtpy.QtCore import *
 from qtpy.QtGui import *
 from qtpy.QtWidgets import *
 
-import pyperclip
-
 from PrismUtils.Decorators import err_catcher as err_catcher
 
+import Libs.Prism_Fusion_lib_Helper as Helper
+import Libs.Prism_Fusion_lib_Fus as Fus
+import Libs.Prism_Fusion_lib_3d as Fus3d
+from StateManagerNodes.fus_Legacy3D_Import import Legacy3D_ImportClass
 
 if TYPE_CHECKING:
 	from PrismCore import PrismCore
 	from ProjectScripts.StateManager import StateManager
+	from ProjectScripts.ProjectBrowser import ProjectBrowser
 	from ProjectScripts.MediaBrowser import MediaBrowser, MediaPlayer
+	from StateManagerNodes.fus_Image_Import import Image_ImportClass
 
-	
-from StateManagerNodes.fus_Legacy3D_Import import Legacy3D_ImportClass
-	
-#	Import Prism Fusion Libraries
-import Libs.Prism_Fusion_lib_Helper as Helper
-import Libs.Prism_Fusion_lib_Fus as Fus
-import Libs.Prism_Fusion_lib_3d as Fus3d
 
-logger = logging.getLogger(__name__)
+from Prism_Fusion_Logger import getLogger
+logger = getLogger("FUSION")
 
 
 
 class Prism_Fusion_Functions(object):
-	def __init__(self, core:"PrismCore", plugin):
+	'''Connect Prism callbacks and State Manager operations to Fusion.
+
+	Args:
+		core: Prism core instance used by the external host.
+		plugin: Fusion plugin registered with Prism.
+
+	API:
+		Prism invokes the scene, render, import, and UI callbacks on this class.
+	'''
+
+	def __init__(self, core:'PrismCore', plugin: Any):
 		self.core:PrismCore = core
 		self.prismRoot = self.core.prismRoot
 		self.plugin = plugin
@@ -103,6 +109,8 @@ class Prism_Fusion_Functions(object):
 		self.comp:Composition_ = None # This comp is used by the stateManager to avoid overriding the state data on wrong comps
 		
 		self.MP_stateManager:StateManager = None # Reference to the stateManager to be used on the monkeypatched functions.
+
+		self.mediaChooser = None
 
 		self.popup = None # Reference of popUp dialog that shows before opening a window when it takes some time.
 		self.listener = None
@@ -231,14 +239,21 @@ class Prism_Fusion_Functions(object):
 								}
 
 
+	############################
+	########  STARTUP  #########
+
 	@err_catcher(name=__name__)
-	def startup(self, origin):
-		# 	for obj in QApplication.topLevelWidgets():
-		# 		if obj.objectName() == 'FusionWindow':
-		# 			QtParent = obj
-		# 			break
-		# 	else:
-		# 		return False
+	def startup(self, origin: Any) -> bool:
+		'''Load Fusion preferences and initialize Prism's UI and autosave timer.
+
+		Args:
+			origin: Prism startup object containing the startup timer.
+
+		Returns:
+			bool or None: False on unsupported Linux; otherwise None.
+		'''
+		logger.debug("Initializing Fusion plugin")
+
 		if platform.system() == "Linux":
 			origin.timer.stop()
 
@@ -304,68 +319,149 @@ class Prism_Fusion_Functions(object):
 	##														##
 	##########################################################
 
-	#	Returns the filename of the current comp
 	@err_catcher(name=__name__)
-	def getCurrentFileName(self, origin=None, path=True):
+	def getCurrentFileName(self, origin: Any=None, path: bool=True) -> Any:
+		'''Get the current Fusion composition's file path.
+
+		Args:
+			origin: Prism callback origin.
+			path (bool): Compatibility argument; the full path is returned.
+
+		Returns:
+			str or None: Composition path, an empty string without a comp, or None on error.
+		'''
 		curComp = self.getCurrentComp()
 		return Fus.getCurrentFileName(curComp)
 		
 
 	@err_catcher(name=__name__)
-	def openScene(self, origin, filepath, force=False):
+	def openScene(self, origin: Any, filepath: str, force: bool=False) -> Any:
+		'''Ask Fusion to load a supported composition.
+
+		Args:
+			origin: Prism callback origin.
+			filepath (str): Composition path.
+			force (bool): Compatibility argument passed to the Fusion helper.
+
+		Returns:
+			bool: False for an unsupported extension; True after a load attempt.
+		'''
+		logger.debug("Opening Fusion scene", path=filepath)
 		return Fus.openScene(self.fusion, self.sceneFormats, filepath, force=force)
 	
 
 	@err_catcher(name=__name__)
-	def saveScene(self, origin, filepath, details={}):
+	def saveScene(self, origin: Any, filepath: str, details: Any={}) -> Any:
+		'''Save the current composition.
+
+		Args:
+			origin: Prism callback origin.
+			filepath (str): Destination path.
+			details (dict): Prism scene metadata passed to the Fusion helper.
+
+		Returns:
+			bool: Whether Fusion reported a successful save.
+		'''
+		logger.debug("Saving Fusion scene", path=filepath)
 		curComp = self.getCurrentComp()
 		return Fus.saveScene(curComp, filepath, details)
 	
 
 	@err_catcher(name=__name__)
-	def getFrameRange(self, origin):
+	def getFrameRange(self, origin: Any) -> Any:
+		'''Get the current composition's global frame range.
+
+		Args:
+			origin: Prism callback origin.
+
+		Returns:
+			list: Start and end frames, or two None values on error.
+		'''
 		curComp = self.getCurrentComp()
 		return Fus.getFrameRange(curComp)
 
 
 	@err_catcher(name=__name__)
-	def setFrameRange(self, origin, startFrame, endFrame):
+	def setFrameRange(self, origin: Any, startFrame: int, endFrame: int):
+		'''Set the composition's global and render frame ranges.
+
+		Args:
+			origin: Prism callback origin.
+			startFrame (int): First frame.
+			endFrame (int): Last frame.
+		'''
 		comp = self.getCurrentComp()
 		Fus.setFrameRange(comp, startFrame, endFrame)
 
 	@err_catcher(name=__name__)
-	def getFPS(self, origin):
+	def getFPS(self, origin: Any) -> Any:
+		'''Get the composition's frame rate.
+
+		Args:
+			origin: Prism callback origin.
+
+		Returns:
+			float or None: Frames per second, or None on error.
+		'''
 		comp = self.getCurrentComp()
 		return Fus.getFPS(comp)
 	
 
 	@err_catcher(name=__name__)
-	def setFPS(self, origin, fps):
+	def setFPS(self, origin: Any, fps: Any):
+		'''Set the composition's frame rate.
+
+		Args:
+			origin: Prism callback origin.
+			fps (float): Frames per second.
+		'''
 		comp = self.getCurrentComp()
 		Fus.setFPS(comp, fps)
 
 
 	@err_catcher(name=__name__)
-	def getResolution(self):
+	def getResolution(self) -> Any:
+		'''Get the composition's frame dimensions.
+
+		Returns:
+			list: Width and height, or two None values on error.
+		'''
 		comp = self.getCurrentComp()
 		return Fus.getResolution(comp)
 
 
 	@err_catcher(name=__name__)
-	def setResolution(self, width=None, height=None):
+	def setResolution(self, width: Optional[int]=None, height: Optional[int]=None):
+		'''Set the composition's frame dimensions.
+
+		Args:
+			width (int): Frame width.
+			height (int): Frame height.
+		'''
 		comp = self.getCurrentComp()
 		Fus.setResolution(comp, width, height)
 
 
+	############################
+	########   STATES   ########
+
 	@err_catcher(name=__name__)
 	def setDefaultState(self):
+		'''Initialize Prism state data on the active State Manager composition.'''
+
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
 			Fus.setDefaultState(comp)
 
 
 	@err_catcher(name=__name__)
-	def sm_saveStates(self, origin, buf):
+	def sm_saveStates(self, origin: Any, buf: Any):
+		'''Save serialized states if the active composition still matches.
+
+		Args:
+			origin: State Manager callback origin.
+			buf (str): Serialized state data.
+		'''
 		comp = self.getCurrentComp()
 		# The comp check for the imports should be done also in the  states operations.
 		# here we just do a check,  by doing that we can check again in another function where we can actually interrupt the process
@@ -375,7 +471,13 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def sm_saveImports(self, origin, importPaths):
+	def sm_saveImports(self, origin: Any, importPaths: str):
+		'''Save serialized import paths if the active composition still matches.
+
+		Args:
+			origin: State Manager callback origin.
+			importPaths (str): Serialized import paths.
+		'''
 		comp = self.getCurrentComp()
 		# The comp check for the imports should be done also in the import and delete functions for import states.
 		# here we just do a check, but by doing it there we can actually interrupt the process.
@@ -384,13 +486,32 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def sm_readStates(self, origin):
+	def sm_readStates(self, origin: Any) -> Any:
+		'''Read serialized state data from the active State Manager composition.
+
+		Args:
+			origin: State Manager callback origin.
+
+		Returns:
+			str or None: Serialized states, or None if the composition does not match.
+		'''
+
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
 			return Fus.sm_readStates(comp)
 
 	@err_catcher(name=__name__)
-	def sm_createStatePressed(self, origin, stateType):
+	def sm_createStatePressed(self, origin: Any, stateType: str) -> Optional[list[Any]]:
+		'''Check the composition before the State Manager creates a state.
+
+		Args:
+			origin: State Manager callback origin.
+			stateType (str): Type of state requested.
+
+		Returns:
+			list or None: An empty list if creation can proceed, otherwise None.
+		'''
+
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
 			return []
@@ -399,9 +520,14 @@ class Prism_Fusion_Functions(object):
 		return None
 
 
-	#	Gets called from SM to remove all States
 	@err_catcher(name=__name__)
-	def sm_deleteStates(self, origin):
+	def sm_deleteStates(self, origin: Any):
+		'''Reset the composition's Prism state data without deleting Fusion tools.
+
+		Args:
+			origin: State Manager callback origin.
+		'''
+
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
 			#	Sets the states datablock to empty default state
@@ -412,7 +538,16 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def getImportPaths(self, origin):
+	def getImportPaths(self, origin: Any) -> Any:
+		'''Read serialized import paths from the active State Manager composition.
+
+		Args:
+			origin: State Manager callback origin.
+
+		Returns:
+			str, bool, or None: Import data, False if unavailable, or None on a comp mismatch.
+		'''
+
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
 			return Fus.getImportPaths(comp)
@@ -422,14 +557,31 @@ class Prism_Fusion_Functions(object):
 		
 
 	@err_catcher(name=__name__)
-	def autosaveEnabled(self, origin):
-		# get autosave enabled
+	def autosaveEnabled(self, origin: Any) -> bool:
+		'''Report that Prism's autosave is not enabled for Fusion.
+
+		Args:
+			origin: Prism callback origin.
+
+		Returns:
+			bool: False.
+		'''
+
 		return False
 	
 
     #   Adds custom icon for Fusion auto-backup files
 	@err_catcher(name=__name__)
-	def getIconPathForFileType(self, extension):
+	def getIconPathForFileType(self, extension: str) -> Any:
+		'''Get the custom icon for Fusion auto-backup files when available.
+
+		Args:
+			extension (str): File extension including the leading period.
+
+		Returns:
+			str or None: Icon path, or None for other types or a missing icon.
+		'''
+
 		if extension == ".autocomp":
 			icon = os.path.join(self.pluginDirectory, "UserInterfaces", "Fusion-Autosave.ico")
 			if os.path.isfile(icon):
@@ -442,15 +594,26 @@ class Prism_Fusion_Functions(object):
 
 	#	Called from core.sceneOpen()
 	@err_catcher(name=__name__)
-	def sceneOpen(self, origin):
+	def sceneOpen(self, origin: Any):
+		'''Provide the currently unused scene-open callback.
+
+		Args:
+			origin: Prism callback origin.
+		'''
+
 		# if self.core.shouldAutosaveTimerRun():
 		# 	origin.startAutosaveTimer()
 		pass
 
 
-	#	Returns Current Comp
 	@err_catcher(name=__name__)
-	def getCurrentComp(self):
+	def getCurrentComp(self) -> Any:
+		'''Get the active composition through Fusion's scripting connection.
+
+		Returns:
+			The active composition, or None if it cannot be resolved.
+		'''
+
 		try:
 			curComp = self.fusion.GetCurrentComp()
 			# logger.debug(f"CurrentComp: {curComp.GetAttrs('COMPS_Name')}")
@@ -461,12 +624,28 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def sm_import_startup(self, origin):
+	def sm_import_startup(self, origin: Any):
+		'''Provide the currently unused import-state startup callback.
+
+		Args:
+			origin: Import state.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_checkCorrectComp(self, comp, displaypopup:bool=True, deleteSM:bool=True):
+	def sm_checkCorrectComp(self, comp: Any, displaypopup:bool=True, deleteSM:bool=True) -> bool:
+		'''Check that the active comp matches the one used to open State Manager.
+
+		Args:
+			comp: Current Fusion composition.
+			displaypopup (bool): Show a warning on mismatch.
+			deleteSM (bool): Close and restart State Manager on mismatch.
+
+		Returns:
+			bool: Whether the composition matches, or no comp was recorded.
+		'''
+
 		if self.comp:
 			try:
 				if self.comp.GetAttrs("COMPS_Name") == comp.GetAttrs("COMPS_Name"):
@@ -488,20 +667,49 @@ class Prism_Fusion_Functions(object):
 	
 	
 	@err_catcher(name=__name__)
-	def sm_getExternalFiles(self, origin):
+	def sm_getExternalFiles(self, origin: Any) -> list[Any]:
+		'''Return empty external-file lists for Prism's State Manager callback.
+
+		Args:
+			origin: State Manager callback origin.
+
+		Returns:
+			list: Two empty lists.
+		'''
+
 		extFiles = []
 		return [extFiles, []]
 
 	
 
 	@err_catcher(name=__name__)
-	def getSceneExtension(self, origin):
+	def getSceneExtension(self, origin: Any) -> Any:
+		'''Get the first supported Fusion scene extension.
+
+		Args:
+			origin: Prism callback origin.
+
+		Returns:
+			str: Scene file extension.
+		'''
+
 		return self.sceneFormats[0]
 		
 
 	#	Returns the framerange key/value to be used in the render command
 	@err_catcher(name=__name__)
-	def getFrameRangeRenderCmd(self, comp, rSettings, group):
+	def getFrameRangeRenderCmd(self, comp: Any, rSettings: dict[str, Any], group: Any) -> Any:
+		'''Build Fusion render frame arguments for an image state or render group.
+
+		Args:
+			comp: Composition associated with the render.
+			rSettings (dict): Render range and override settings.
+			group (bool): Whether the render belongs to a render group.
+
+		Returns:
+			dict or str: Fusion frame arguments, or an empty string on error.
+		'''
+
 		renderCmd = {}
 
 		try:
@@ -541,7 +749,16 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def getAppVersion(self, origin):
+	def getAppVersion(self, origin: Any) -> Any:
+		'''Get the version reported by the Fusion scripting connection.
+
+		Args:
+			origin: Prism callback origin.
+
+		Returns:
+			Fusion's version value, or None if unavailable.
+		'''
+
 		try:
 			return self.fusion.Version
 		except:
@@ -549,7 +766,12 @@ class Prism_Fusion_Functions(object):
 		
 		
 	@err_catcher(name=__name__)
-	def getFuseFormat(self, extension):
+	def getFuseFormat(self, extension: str) -> Any:
+		'''Return the Fusion format name for an output extension, if supported.
+
+		Args:
+			extension (str): Output file extension.
+		'''
 		for fmt in self.outputFormats:
 			if fmt["extension"] == extension.lower():
 				fuseFormat = fmt["fuseName"]
@@ -610,7 +832,12 @@ class Prism_Fusion_Functions(object):
 	################################################
 
 	@err_catcher(name=__name__)
-	def captureViewportThumbnail(self):
+	def captureViewportThumbnail(self) -> Any:
+		'''Capture a thumbnail from the current composition while it is locked.
+
+		Returns:
+			The captured pixmap, or None if no thumbnail was produced.
+		'''
 		comp = self.getCurrentComp()
 		comp.Lock()
 		thumb = self.wrapped_CaptureViewportThumbnail(comp)
@@ -619,7 +846,15 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def wrapped_CaptureViewportThumbnail(self, comp):
+	def wrapped_CaptureViewportThumbnail(self, comp: Any) -> Any:
+		'''Render a temporary thumbnail and restore existing Saver states.
+
+		Args:
+			comp: Fusion composition to capture.
+
+		Returns:
+			The captured pixmap, or None if no thumbnail was produced.
+		'''
 		#   Make temp dir and file
 		tempDir = os.path.join(self.pluginDirectory, "Temp")
 		if not os.path.exists(tempDir):
@@ -702,7 +937,17 @@ class Prism_Fusion_Functions(object):
 
 	# Handle Savers pass-through state for thumb capture
 	@err_catcher(name=__name__)
-	def origSaverStates(self, mode, comp, origSaverList):
+	def origSaverStates(self, mode: str, comp: Any, origSaverList: bool) -> Any:
+		'''Save Saver passthrough states and enable passthrough, or restore them.
+
+		Args:
+			mode (str): "save" to capture states, or "load" to restore them.
+			comp: Fusion composition containing the Savers.
+			origSaverList: Mapping of Saver names to saved passthrough states.
+
+		Returns:
+			The updated Saver state mapping.
+		'''
 		# saverList = self.getSaverList(comp)
 		saverList = Fus.getAllToolsByType(comp, "Saver")
 		for tool in saverList:
@@ -722,7 +967,15 @@ class Prism_Fusion_Functions(object):
 
 	#   Finds the tool to use for the thumbnail in priority
 	@err_catcher(name=__name__)
-	def findThumbnailTool(self, comp):
+	def findThumbnailTool(self, comp: Any) -> Any:
+		'''Choose the active tool, a Saver, or the last tool for a thumbnail.
+
+		Args:
+			comp: Fusion composition to inspect.
+
+		Returns:
+			The selected tool, or None if no suitable tool exists.
+		'''
 		# 1. Check the selected tool
 		currTool = comp.ActiveTool
 		if currTool:
@@ -751,7 +1004,15 @@ class Prism_Fusion_Functions(object):
 
 	#   Checks if tool is a Saver, or custom Saver type
 	@err_catcher(name=__name__)
-	def isSaver(self, tool):
+	def isSaver(self, tool: Any) -> bool:
+		'''Check whether a Fusion tool is a Saver.
+
+		Args:
+			tool: Fusion tool to inspect.
+
+		Returns:
+			bool: True if the tool is a Saver.
+		'''
 		# Check if tool is valid
 		if not tool:
 			return False
@@ -767,7 +1028,15 @@ class Prism_Fusion_Functions(object):
 
 	#	Returns Fusion-legal Saver name base on State name
 	@err_catcher(name=__name__)
-	def getRendernodeName(self, stateName):
+	def getRendernodeName(self, stateName: str) -> Any:
+		'''Build a Fusion-legal Saver name from a state identifier.
+
+		Args:
+			stateName (str): State identifier.
+
+		Returns:
+			str: Saver name.
+		'''
 		legalName = Helper.getFusLegalName(stateName)
 		toolName = f"PrSAVER_{legalName}"
 
@@ -776,7 +1045,13 @@ class Prism_Fusion_Functions(object):
 	
 	#	Creates Saver with UUID associated with ImageRender state
 	@err_catcher(name=__name__)
-	def createRendernode(self, toolUID, toolData):
+	def createRendernode(self, toolUID: Any, toolData: Any):
+		'''Create a Saver in a locked composition and undo group.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Saver configuration data.
+		'''
 		comp = self.getCurrentComp()
 		comp.Lock()
 		comp.StartUndo("Create Render Node")
@@ -788,7 +1063,17 @@ class Prism_Fusion_Functions(object):
 	
 
 	@err_catcher(name=__name__)
-	def wrapped_createRendernode(self, toolUID, toolData, comp):
+	def wrapped_createRendernode(self, toolUID: Any, toolData: Any, comp: Any) -> Any:
+		'''Create and position a Saver if its UID is not already present.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Saver configuration data.
+			comp: Composition in which to create the Saver.
+
+		Returns:
+			The Saver, False on failure, or None if the composition is invalid.
+		'''
 		if not comp:
 			comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
@@ -819,7 +1104,13 @@ class Prism_Fusion_Functions(object):
 
 	#	Updates Saver tool name
 	@err_catcher(name=__name__)
-	def updateRendernode(self, toolUID, toolData):
+	def updateRendernode(self, toolUID: Any, toolData: Any):
+		'''Update a Saver in a locked composition and undo group.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Updated Saver configuration.
+		'''
 		comp = self.getCurrentComp()
 		comp.Lock()
 		comp.StartUndo("Update Render Node")
@@ -831,7 +1122,17 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def wrapped_updateRendernode(self, toolUID, toolData, comp):
+	def wrapped_updateRendernode(self, toolUID: Any, toolData: Any, comp: Any) -> Any:
+		'''Configure an existing Saver in the supplied composition.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Updated Saver configuration.
+			comp: Fusion composition to update.
+
+		Returns:
+			The Saver if found, otherwise None.
+		'''
 		if self.sm_checkCorrectComp(comp):
 			sv = Fus.getToolByUID(comp, toolUID)
 
@@ -847,7 +1148,13 @@ class Prism_Fusion_Functions(object):
 
 	#	Configures Saver filepath and image format
 	@err_catcher(name=__name__)
-	def configureRenderNode(self, toolUID, toolData):
+	def configureRenderNode(self, toolUID: Any, toolData: Any):
+		'''Configure a Saver's output and check whether it has an input.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Saver output configuration.
+		'''
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
 			sv = Fus.getToolByUID(comp, toolUID)
@@ -870,7 +1177,13 @@ class Prism_Fusion_Functions(object):
 
 	#	Removes Node from Comp
 	@err_catcher(name=__name__)
-	def deleteNode(self, toolUID, delAction):
+	def deleteNode(self, toolUID: Any, delAction: str):
+		'''Delete the identified Fusion tool when deletion is requested.
+
+		Args:
+			toolUID: UID identifying the tool.
+			delAction: Truthy when the tool should be deleted.
+		'''
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
 			if delAction and Fus.toolExists(comp, toolUID):
@@ -902,7 +1215,13 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def sm_export_addObjects(self, origin:"PrismCore", objects=None):
+	def sm_export_addObjects(self, origin:"PrismCore", objects: Any=None):
+		'''Add unique objects to an export state and save its settings.
+
+		Args:
+			origin: Export state receiving the objects.
+			objects: Objects to add, if supplied.
+		'''
 		if not objects:
 			objects = []  # get selected objects from scene
 
@@ -915,7 +1234,16 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def getCamNodes(self, origin, cur=False):
+	def getCamNodes(self, origin: Any, cur: bool=False) -> Any:
+		'''Return available camera choices for the export state.
+
+		Args:
+			origin: Export state requesting cameras.
+			cur (bool): Include the current view option.
+
+		Returns:
+			list: Camera choices; scene camera discovery is not implemented.
+		'''
 		sceneCams = []  # get cams from scene
 		if cur:
 			sceneCams = ["Current View"] + sceneCams
@@ -924,7 +1252,13 @@ class Prism_Fusion_Functions(object):
 	
 
 	@err_catcher(name=__name__)												#	TODO - USED?
-	def getCamName(self, origin, handle):
+	def getCamName(self, origin: Any, handle: Any) -> Any:
+		'''Resolve a camera handle to its display name.
+
+		Args:
+			origin: Export state requesting the name.
+			handle: Camera handle or "Current View".
+		'''
 		if handle == "Current View":
 			return handle
 
@@ -932,37 +1266,81 @@ class Prism_Fusion_Functions(object):
 	
 
 	@err_catcher(name=__name__)												#	TODO - USED?
-	def selectCam(self, origin):
+	def selectCam(self, origin: Any):
+		'''Select the export state's current camera if it is valid.
+
+		Args:
+			origin: Export state containing the camera.
+		'''
 		if Fus3d.isNodeValid(origin, origin.curCam):
 			select(origin.curCam)
 
 
 	@err_catcher(name=__name__)
-	def sm_export_startup(self, origin):
+	def sm_export_startup(self, origin: Any):
+		'''Accept the export startup callback; no setup is implemented.
+
+		Args:
+			origin: Export state.
+		'''
 		pass
 
 	@err_catcher(name=__name__)
-	def sm_export_setTaskText(self, origin, prevTaskName, newTaskName):
+	def sm_export_setTaskText(self, origin: Any, prevTaskName: str, newTaskName: str):
+		'''Update the export state's displayed task name.
+
+		Args:
+			origin: Export state.
+			prevTaskName (str): Previous task name.
+			newTaskName (str): New task name.
+		'''
 		origin.l_taskName.setText(newTaskName)
 
 
 	@err_catcher(name=__name__)
-	def sm_export_removeSetItem(self, origin, node):
+	def sm_export_removeSetItem(self, origin: Any, node: Any):
+		'''Accept the remove-item callback; removal is not implemented.
+
+		Args:
+			origin: Export state.
+			node: Node to remove.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_export_clearSet(self, origin):
+	def sm_export_clearSet(self, origin: Any):
+		'''Accept the clear-set callback; clearing is not implemented.
+
+		Args:
+			origin: Export state.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_export_updateObjects(self, origin):
+	def sm_export_updateObjects(self, origin: Any):
+		'''Accept the update-objects callback; updating is not implemented.
+
+		Args:
+			origin: Export state.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_export_exportShotcam(self, origin, startFrame, endFrame, outputName):
+	def sm_export_exportShotcam(self, origin: Any, startFrame: int, endFrame: int, outputName: str) -> Any:
+		'''Request Alembic and FBX exports of the current shot camera.
+
+		Args:
+			origin: Export state containing the camera.
+			startFrame (int): First frame.
+			endFrame (int): Last frame.
+			outputName (str): Output path without the format extension.
+
+		Returns:
+			The FBX export callback result.
+		'''
 		result = self.sm_export_exportAppObjects(
 			origin,
 			startFrame,
@@ -985,48 +1363,100 @@ class Prism_Fusion_Functions(object):
 	@err_catcher(name=__name__)
 	def sm_export_exportAppObjects(
 		self,
-		origin,
-		startFrame,
-		endFrame,
-		outputName,
-		scaledExport=False,
-		nodes=None,
-		expType=None,
+		origin: Any,
+		startFrame: int,
+		endFrame: int,
+		outputName: str,
+		scaledExport: bool=False,
+		nodes: Optional[list[Any]]=None,
+		expType: Optional[str]=None,
 	):
+		'''Accept an object export request; exporting is not implemented.
+
+		Args:
+			origin: Export state.
+			startFrame (int): First frame.
+			endFrame (int): Last frame.
+			outputName (str): Output file path.
+			scaledExport (bool): Whether a scaled export was requested.
+			nodes (list): Optional objects to export.
+			expType (str): Optional export format.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_export_preDelete(self, origin):
+	def sm_export_preDelete(self, origin: Any):
+		'''Accept the pre-delete export callback; no action is implemented.
+
+		Args:
+			origin: Export state being deleted.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_export_unColorObjList(self, origin):
+	def sm_export_unColorObjList(self, origin: Any):
+		'''Restore the default export object list border.
+
+		Args:
+			origin: Export state containing the object list.
+		'''
 		origin.lw_objects.setStyleSheet(
 			"QListWidget { border: 3px solid rgb(50,50,50); }"
 		)
 
 
 	@err_catcher(name=__name__)
-	def sm_export_typeChanged(self, origin, idx):
+	def sm_export_typeChanged(self, origin: Any, idx: int):
+		'''Accept the export type change callback; no action is implemented.
+
+		Args:
+			origin: Export state.
+			idx (int): Selected type index.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_export_preExecute(self, origin, startFrame, endFrame):
+	def sm_export_preExecute(self, origin: Any, startFrame: int, endFrame: int) -> Any:
+		'''Return export warnings before execution.
+
+		Args:
+			origin: Export state.
+			startFrame (int): First frame.
+			endFrame (int): Last frame.
+
+		Returns:
+			list: Currently empty warning list.
+		'''
 		warnings = []
 
 		return warnings
 
 
 	@err_catcher(name=__name__)
-	def sm_export_loadData(self, origin, data):
+	def sm_export_loadData(self, origin: Any, data: Any):
+		'''Accept saved export data; no loading action is implemented.
+
+		Args:
+			origin: Export state.
+			data: Saved state data.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_export_getStateProps(self, origin, stateProps):
+	def sm_export_getStateProps(self, origin: Any, stateProps: dict[str, Any]) -> Any:
+		'''Return the supplied export state properties.
+
+		Args:
+			origin: Export state.
+			stateProps (dict): Properties collected by Prism.
+
+		Returns:
+			dict: The supplied properties.
+		'''
 		stateProps.update()
 
 		return stateProps
@@ -1049,7 +1479,18 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def imageImport(self, state, importData, sortMode):
+	def imageImport(self, state: 'Image_ImportClass', importData: Dict[str, Any], sortMode: str) -> Any:
+		'''Import image media in a locked composition and undo group.
+
+		Args:
+			state: Image import state.
+			importData (dict): Media and file data to import.
+			sortMode (str): Loader sorting mode.
+
+		Returns:
+			The wrapped import result.
+		'''
+		logger.debug("Importing image media", sort_mode=sortMode)
 		comp = self.getCurrentComp()
 		comp.Lock()
 		comp.StartUndo("Import Media")
@@ -1064,7 +1505,7 @@ class Prism_Fusion_Functions(object):
 
 	#	Receives importData and adds the Loaders to the Comp
 	@err_catcher(name=__name__)
-	def wrapped_ImageImport(self, comp, state, importData, sortMode):
+	def wrapped_ImageImport(self, comp: Any, state: 'Image_ImportClass', importData: Dict[str, Any], sortMode: str) -> Any:
 		"""
 		Example importData:														#	TODO - Make sure this is correct
 			{		
@@ -1132,15 +1573,18 @@ class Prism_Fusion_Functions(object):
 		elif sortMode == "Sorting Only":
 			sortNodes = True
 
-		refNode = None
-
-		#	Finds the left edge of the flow-nodes
-		if sortNodes:
-			refNode = Fus.findLeftmostLowerTool(comp, 0.5)
-
 		try:
-				#	For each import item
-			refX, refY = Fus.getToolPosition(comp, refNode)
+			refX, refY = None, None
+			if sortNodes:
+				refNode = Fus.findLeftmostLowerTool(comp, 0.5)
+				if refNode:
+					refX, refY = Fus.getToolPosition(comp, refNode)
+					refData = Fus.getToolData(refNode) or {}
+					if refNode.GetAttrs("TOOLS_RegID") != "Loader" or refData.get("listType") != "import2d":
+						#	Leave space for both wireless nodes and a gap to the existing flow.
+						refX -= 4.5 if addWireless else 1.5
+
+			#	For each import item
 			for importItem in importData["files"]:
 				# Deselect all nodes
 				flow.Select()
@@ -1176,8 +1620,8 @@ class Prism_Fusion_Functions(object):
 
 					#	Return if failed
 					if not leftmostNode:
-						logger.warning("ERROR:  Unable to import Images - Unable to resolve Left-most Node")
-						self.core.popup("ERROR:  Unable to import Images - Unable to resolve Left-most Node")
+						logger.warning("ERROR: Unable to import Images - Failed to create Loader or wireless tools")
+						self.core.popup("ERROR: Unable to import Images - Failed to create Loader or wireless tools")
 						return False
 
 				#	Update loader if it already exists in the Comp
@@ -1220,13 +1664,26 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def addImage(self, comp, toolData, sortNodes, addWireless, refX=0, refY=0):
+	def addImage(self, comp: Any, toolData: Any, sortNodes: bool, addWireless: bool, refX: Optional[float]=None, refY: Optional[float]=None) -> Any:
+		'''Create and configure a Loader, with optional wireless tools.
+
+		Args:
+			comp: Fusion composition.
+			toolData: Loader configuration and media data.
+			sortNodes (bool): Position the Loader using the reference coordinates.
+			addWireless (bool): Add connected wireless tools.
+			refX (float): Optional horizontal reference position.
+			refY (float): Optional vertical reference position.
+
+		Returns:
+			The Loader, or False if creation fails.
+		'''
 		flow = comp.CurrentFrame.FlowView
 		toolUID = toolData["toolUID"]
 		toolsToColor = []
 
 		try:
-			if sortNodes:
+			if sortNodes and refX is not None and refY is not None:
 				#	Add and configure Loader below so it will not mess up Flow
 				ldr = Fus.addTool(comp, "Loader", toolData, xPos=refX , yPos=refY + 0.5)
 			else:
@@ -1312,7 +1769,15 @@ class Prism_Fusion_Functions(object):
 
 		#	If Add Wireless is enabled
 		if addWireless:
-			wireless_IN, wireless_OUT = self.createWireless(toolUID)
+			wireless = self.createWireless(toolUID)
+			if not wireless:
+				logger.warning(f"ERROR: Unable to create wireless nodes for Loader: {toolUID}")
+				try:
+					ldr.Delete()
+				except Exception as e:
+					logger.warning(f"ERROR: Unable to remove incomplete Loader:\n{e}")
+				return False
+			wireless_IN, wireless_OUT = wireless
 			toolsToColor.extend([wireless_IN, wireless_OUT])
 
 		#	Color Tools if Color Selected
@@ -1326,7 +1791,17 @@ class Prism_Fusion_Functions(object):
 			
 
 	@err_catcher(name=__name__)
-	def updateImport(self, comp, orig_toolUID, toolData):
+	def updateImport(self, comp: Any, orig_toolUID: Any, toolData: Any) -> tuple[Any, ...]:
+		'''Update an existing Loader and compare its previous and new versions.
+
+		Args:
+			comp: Fusion composition.
+			orig_toolUID: UID of the existing Loader.
+			toolData: New media data.
+
+		Returns:
+			tuple: Version comparison result and message.
+		'''
 		#	Get original node data from database
 		origTool = Fus.getToolByUID(comp, orig_toolUID)
 		origToolData = Fus.getToolData(origTool)
@@ -1353,65 +1828,87 @@ class Prism_Fusion_Functions(object):
 
 
 	#	Creates and adds a Wireless set to the Loader
-	#	This uses an AutoDomain tool for the "IN", and the Wireless for the "OUT"
+	#	This uses an AutoDomain tool for the "IN" and a macro for the "OUT".
 	@err_catcher(name=__name__)
-	def createWireless(self, toolUID):							#	TODO  Look into adding wireless with "addTool"
-		wirelessCopy = """{
-	Tools = ordered() {
-		neverreferencednameonwirelesslink = Fuse.Wireless {
-			NameSet = true,
-			Inputs = {
-				Input = Input {
-					SourceOp = "neverreferencednameonautodomain",
-					Source = "Output",
-				},
-			},
-			ViewInfo = OperatorInfo { Pos = { -433.307, 3.35109 } },
-			Colors = { TileColor = { R = 0.92156862745098, G = 0.431372549019608, B = 0 }, }
-		},
-		neverreferencednameonautodomain = AutoDomain {
-			CtrlWZoom = false,
-			NameSet = true,
-			ViewInfo = OperatorInfo { Pos = { -561.973, 0.926849 } },
-			Colors = { TileColor = { R = 0.92156862745098, G = 0.431372549019608, B = 0 }, }
-		}
-	}
-}"""
+	def createWireless(self, toolUID: Any) -> Optional[tuple[Any, Any]]:
+		'''Create and connect the wireless nodes associated with a Loader.
+
+		Args:
+			toolUID: Prism UID of the source Loader.
+
+		Returns:
+			tuple or None: AutoDomain and macro tools, or None on failure.
+		'''
 		comp = self.getCurrentComp()
 		flow = comp.CurrentFrame.FlowView
-
-		#	Get Loader tool
-		ldr = Fus.getToolByUID(comp, toolUID)
-
-		#	Get Loader data
-		ldrData = Fus.getToolData(ldr)
-
-		#	Make base name
-		baseName = Fus.makeWirelessName(ldrData)
+		wireless_IN = None
+		wireless_OUT = None
+		macroName = None
+		pasteAttempted = False
+		success = False
 		
 		try:
-			#	Copy and paste settings code into Comp
-			pyperclip.copy(wirelessCopy)
-			comp.Paste(wirelessCopy)
+			ldr = Fus.getToolByUID(comp, toolUID)
+			if not ldr:
+				logger.warning(f"ERROR: Loader not found for UID: {toolUID}")
+				return None
+			ldrData = Fus.getToolData(ldr)
+			baseName = Fus.makeWirelessName(ldrData)
+			if not baseName:
+				logger.warning(f"ERROR: Unable to determine wireless name for Loader: {toolUID}")
+				return None
 
-			#	Sets Wireless tools names
-			wireless_IN = comp.FindTool("neverreferencednameonautodomain")
+			wirelessOutUID = Helper.createUUID()
+			macroName = "PrismWireless_" + wirelessOutUID
+			if comp.FindTool(macroName):
+				logger.warning(f"ERROR: Wireless macro name already exists: {macroName}")
+				macroName = None
+				return None
+
+			settingPath = os.path.join(os.path.dirname(__file__), "..", "Tools", "Wireless_OUT.setting")
+			with open(settingPath, encoding="utf-8") as settingFile:
+				# Fusion's Python parser requires OrderedDict in __main__ for ordered() tables.
+				macroSettings = bmd.readstring(settingFile.read().replace("ordered() ", ""))
+			macroSettings["Tools"] = {macroName: macroSettings["Tools"]["Wireless_OUT"]}
+			macroSettings["ActiveTool"] = macroName
+
+			#	Create tools without automatic connections, then wire both links explicitly.
+			wireless_IN = Fus.addTool(comp, "AutoDomain", autoConnect=0)
+			if not wireless_IN:
+				logger.warning("ERROR: Unable to create AutoDomain tool")
+				return None
+			flow.Select()
+			pasteAttempted = True
+			pasted = comp.Paste(macroSettings)
+			wireless_OUT = comp.FindTool(macroName)
+			if not pasted or not wireless_OUT:
+				logger.warning("ERROR: Unable to create Wireless OUT macro")
+				return None
+			if (wireless_OUT.GetAttrs("TOOLS_RegID") != "MacroOperator"
+					or not wireless_OUT.FindMainOutput(1)
+					or wireless_OUT.GetInput("HideInputs") != 1):
+				logger.warning("ERROR: Wireless OUT macro is missing its output or hidden-input setting")
+				return None
+			if not Fus.connectTools(ldr, wireless_IN):
+				logger.warning("ERROR: Unable to connect Loader to AutoDomain")
+				return None
+			if not wireless_OUT.ConnectInput("MainInput1", wireless_IN):
+				logger.warning("ERROR: Unable to connect AutoDomain to Wireless OUT macro")
+				return None
+
+			#	Match the default orange from the original pasted tools.
+			color = {"R": 0.92156862745098, "G": 0.431372549019608, "B": 0}
+			wireless_IN.TileColor = color
+			wireless_OUT.TileColor = color
 			wireless_IN_name = baseName + '_IN'
-			wireless_IN.SetAttrs({'TOOLS_Name': wireless_IN_name})
-			wireless_OUT = comp.FindTool("neverreferencednameonwirelesslink")
 			wireless_OUT_name = baseName + '_OUT'
-			wireless_OUT.SetAttrs({'TOOLS_Name': wireless_OUT_name})
 
 			#	Temporarily Set Positions of Tools
 			Fus.setToolPosRelative(comp, wireless_IN, ldr, 1.5)
 			Fus.setToolPosRelative(comp, wireless_OUT, wireless_IN, 1.5)
 			
-			#	Connect _IN to Loader
-			# wireless_IN.ConnectInput('Input', ldr)
-			Fus.connectTools(ldr, wireless_IN)
-
 			#	Get Loader's Original Data
-			lData = Fus.getToolData(ldr)
+			lData = ldrData.copy()
 
 			#	List of Keys that are not needed in the Wireless Tools
 			keysToDelete = ["nodeName",
@@ -1438,31 +1935,50 @@ class Prism_Fusion_Functions(object):
 			#	Make Wireless_Out data
 			w_outData = wData.copy()
 			#	Make Wireless_Out UID and add to its Data
-			wirelessOutUID = Helper.createUUID()
 			w_outData["toolUID"] = wirelessOutUID
 			w_outData["nodeName"] = wireless_OUT_name
 			#	Add Data to the Database
 			Fus.configureTool(wireless_OUT, w_outData)
+
+			#	Select the wireless out
+			flow.Select()
+			comp.SetActiveTool(wireless_OUT)
 
 			#	Add Wireless Nodes to Loader's Data
 			lData["connectedNodes"] = {"wireless_IN": wirelessInUID,
 											"wireless_OUT": wirelessOutUID}
 			Fus.configureTool(ldr, lData)
 
-			#	Select the wireless out
-			flow.Select()
-			comp.SetActiveTool(wireless_OUT)
-
 			logger.debug(f"Created Wireless nodes for: {ldr.Name}")
+			success = True
 			return wireless_IN, wireless_OUT
 
 		except Exception as e:
 			logger.warning(f"ERROR:  Could not add wireless nodes:\n{e}")
+		finally:
+			if not success:
+				if pasteAttempted and not wireless_OUT and macroName:
+					try:
+						wireless_OUT = comp.FindTool(macroName)
+					except Exception as cleanupError:
+						logger.warning(f"ERROR: Could not find incomplete wireless macro:\n{cleanupError}")
+				for tool in (wireless_OUT, wireless_IN):
+					if tool:
+						try:
+							tool.Delete()
+						except Exception as cleanupError:
+							logger.warning(f"ERROR: Could not remove incomplete wireless tool:\n{cleanupError}")
 
 
 	@err_catcher(name=__name__)
-	def get_all_items(self, tree_widget):
-		def recurse_items(parent):
+	def get_all_items(self, tree_widget: Any) -> Any:
+		'''Return all items and descendants in a tree widget.
+
+		Args:
+			tree_widget: Tree widget to traverse.
+		'''
+		def recurse_items(parent: Any) -> Any:
+			'''Return all descendants of a tree item.'''
 			items = []
 			for i in range(parent.childCount()):
 				child = parent.child(i)
@@ -1479,7 +1995,8 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def getImageStatesIDs(self)->list:
+	def getImageStatesIDs(self)->list[Any]:
+		'''Return the UIDs of image import states in the State Manager.'''
 		sm = self.MP_stateManager
 		items = self.get_all_items(sm.tw_import)
 		imageImports:list = []
@@ -1494,6 +2011,7 @@ class Prism_Fusion_Functions(object):
 
 	@err_catcher(name=__name__)
 	def selectAllStateLoaders(self):
+		'''Select Fusion tools associated with all image import states.'''
 		#   Get Fusion objects
 		comp = self.getCurrentComp()
 		flow = comp.CurrentFrame.FlowView
@@ -1513,7 +2031,19 @@ class Prism_Fusion_Functions(object):
 
 	#	Sort and arrange all Prism Loaders 
 	@err_catcher(name=__name__)
-	def sortLoaders(self, comp, currentStateID=None, getfeedback:bool=False, offset=1.5, flowThresh=100, toolThresh=3, horzGap=1.1, vertGap=1):
+	def sortLoaders(self, comp: Any, currentStateID: dict[str, Any]=None, getfeedback:bool=False, offset: float=1.5, flowThresh: int=100, toolThresh: int=3, horzGap: float=1.1, vertGap: int=1) -> Any:
+		'''Arrange Prism Loaders and their connected wireless tools in the flow.
+
+		Args:
+			comp: Fusion composition to sort.
+			currentStateID: Optional state UID not yet present in the manager.
+			getfeedback (bool): Show a completion popup.
+			offset (float): Offset below an unrelated reference Loader.
+			flowThresh (int): Horizontal distance limit for candidate Loaders.
+			toolThresh (int): Distance threshold for repositioning wireless output.
+			horzGap (float): Horizontal spacing between connected tools.
+			vertGap (int): Vertical spacing between Loaders.
+		'''
 		flow = comp.CurrentFrame.FlowView
 
 		posRefNode = Fus.findLeftmostUpperTool(comp, toolType="Loader")
@@ -1636,7 +2166,12 @@ class Prism_Fusion_Functions(object):
 
 	#	Scans and Creates ImageImport State for Discovered Loaders
 	@err_catcher(name=__name__)
-	def scanCompForNewLoaders(self, stateManager):
+	def scanCompForNewLoaders(self, stateManager: 'StateManager'):
+		'''Create image import states for unassociated Prism Loaders.
+
+		Args:
+			stateManager: State Manager receiving the new states.
+		'''
 		comp = self.getCurrentComp()
 
 		if self.scanComp not in ["Auto", "Prompt"]:
@@ -1721,7 +2256,19 @@ class Prism_Fusion_Functions(object):
 
 	#	Imports or updates USD scene or object
 	@err_catcher(name=__name__)
-	def importUSD(self, origin, UUID, toolData, update=False):
+	def importUSD(self, origin: Any, UUID: Any, toolData: Any, update: bool=False) -> Any:
+		'''Import or update a USD tool in an undo group.
+
+		Args:
+			origin: Import state.
+			UUID: State tool UID.
+			toolData: USD Loader configuration.
+			update (bool): Update an existing tool when available.
+
+		Returns:
+			The import result and whether the import proceeded.
+		'''
+		logger.debug("Importing USD tools", state_uid=UUID, update=update)
 		comp = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
@@ -1748,7 +2295,18 @@ class Prism_Fusion_Functions(object):
 	
 	#	Imports or updates USD scene or object
 	@err_catcher(name=__name__)
-	def wrapped_importUSD(self, origin, UUID, toolData, update=False):
+	def wrapped_importUSD(self, origin: Any, UUID: Any, toolData: Any, update: bool=False) -> dict[str, Any]:
+		'''Create or configure a USD Loader.
+
+		Args:
+			origin: Import state.
+			UUID: State tool UID.
+			toolData: USD Loader configuration.
+			update (bool): Update an existing tool when available.
+
+		Returns:
+			dict: Import result and whether the import proceeded.
+		'''
 		comp = self.getCurrentComp()
 		importRes = False
 
@@ -1796,7 +2354,13 @@ class Prism_Fusion_Functions(object):
 
 	#	Creates simple USD scene - adds uMerge and uRender to uLoader
 	@err_catcher(name=__name__)
-	def createUsdScene(self, origin, UUID):
+	def createUsdScene(self, origin: Any, UUID: Any):
+		'''Create a basic USD scene in a locked undo group.
+
+		Args:
+			origin: Import state.
+			UUID: UID of the imported USD tool.
+		'''
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
 			comp.Lock()
@@ -1811,7 +2375,14 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def wrapped_createUsdScene(self, origin, UUID, comp):
+	def wrapped_createUsdScene(self, origin: Any, UUID: Any, comp: Any):
+		'''Create a basic USD scene for an imported tool.
+
+		Args:
+			origin: Import state.
+			UUID: UID of the imported USD tool.
+			comp: Composition supplied by the caller.
+		'''
 		try:
 			Fus3d.createUsdScene(self, origin, UUID)
 			logger.debug(f"Created USD Scene for {UUID}")
@@ -1823,7 +2394,18 @@ class Prism_Fusion_Functions(object):
 
 	#	Creates group with uTextures and uShader
 	@err_catcher(name=__name__)
-	def createUsdMaterial(self, origin, UUID, texData, update=False):
+	def createUsdMaterial(self, origin: Any, UUID: Any, texData: int, update: bool=False) -> Any:
+		'''Create or update a USD texture material in an undo group.
+
+		Args:
+			origin: Material import state.
+			UUID: Material state UID.
+			texData: Material and texture configuration.
+			update (bool): Update an existing material.
+
+		Returns:
+			The wrapped material import result.
+		'''
 		comp = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
@@ -1841,7 +2423,18 @@ class Prism_Fusion_Functions(object):
 
 	#	Creates group with uTextures and uShader
 	@err_catcher(name=__name__)
-	def wrapped_createUsdMaterial(self, origin, UUID, texData, update):
+	def wrapped_createUsdMaterial(self, origin: Any, UUID: Any, texData: int, update: bool) -> Any:
+		'''Create or update the shader and texture tools for a USD material.
+
+		Args:
+			origin: Material import state.
+			UUID: Material state UID.
+			texData: Material and texture configuration.
+			update (bool): Update an existing material.
+
+		Returns:
+			The material import result.
+		'''
 		comp = self.getCurrentComp()
 		flow = comp.CurrentFrame.FlowView
 
@@ -2035,7 +2628,18 @@ class Prism_Fusion_Functions(object):
 
 	#	Creates MaterialX tool
 	@err_catcher(name=__name__)
-	def createUsdMatX(self, origin, UUID, texData, update=False):
+	def createUsdMatX(self, origin: Any, UUID: Any, texData: int, update: bool=False) -> Any:
+		'''Create or update a MaterialX tool in a locked undo group.
+
+		Args:
+			origin: Material import state.
+			UUID: Material state UID.
+			texData: MaterialX tool configuration.
+			update (bool): Update an existing tool.
+
+		Returns:
+			The wrapped MaterialX import result.
+		'''
 		comp = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
@@ -2053,7 +2657,18 @@ class Prism_Fusion_Functions(object):
 
 	#	Creates MaterialX tool
 	@err_catcher(name=__name__)
-	def wrapped_createUsdMatX(self, origin, UUID, matXData, update):
+	def wrapped_createUsdMatX(self, origin: Any, UUID: Any, matXData: int, update: bool) -> dict[str, Any]:
+		'''Create or configure and color a MaterialX tool.
+
+		Args:
+			origin: Material import state.
+			UUID: Material state UID.
+			matXData: MaterialX tool configuration.
+			update (bool): Update an existing tool.
+
+		Returns:
+			dict: Import result and whether the import proceeded.
+		'''
 		comp = self.getCurrentComp()
 		result = False
 
@@ -2091,7 +2706,18 @@ class Prism_Fusion_Functions(object):
 
 	#	Imports .fbx or .abc object into Comp
 	@err_catcher(name=__name__)
-	def import3dObject(self, origin, UUID, toolData, update=False):
+	def import3dObject(self, origin: Any, UUID: Any, toolData: Any, update: bool=False) -> Any:
+		'''Import or update a 3D object in a locked undo group.
+
+		Args:
+			origin: Object import state.
+			UUID: State tool UID.
+			toolData: Object Loader configuration.
+			update (bool): Update an existing tool.
+
+		Returns:
+			The object import result.
+		'''
 		comp = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
@@ -2112,7 +2738,19 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def wrapped_import3dObject(self, origin, UUID, toolData, comp, update=False):
+	def wrapped_import3dObject(self, origin: Any, UUID: Any, toolData: Any, comp: Any, update: bool=False) -> Any:
+		'''Create or configure an FBX or Alembic object Loader.
+
+		Args:
+			origin: Object import state.
+			UUID: State tool UID.
+			toolData: Object Loader configuration.
+			comp: Fusion composition.
+			update (bool): Update an existing tool.
+
+		Returns:
+			Import result data, or False for an unsupported format.
+		'''
 		importRes = False
 
 		format = toolData["format"]
@@ -2171,7 +2809,13 @@ class Prism_Fusion_Functions(object):
 
 	#	Creates simple 3d scene - adds merge3d and render3d
 	@err_catcher(name=__name__)
-	def create3dScene(self, origin, UUID):
+	def create3dScene(self, origin: Any, UUID: Any):
+		'''Create a basic 3D scene in a locked undo group.
+
+		Args:
+			origin: Object import state.
+			UUID: UID of the imported 3D tool.
+		'''
 		comp = self.getCurrentComp()
 		if self.sm_checkCorrectComp(comp):
 			comp.Lock()
@@ -2187,7 +2831,13 @@ class Prism_Fusion_Functions(object):
 	
 	#	Creates simple 3d scene - adds merge3d and render3d
 	@err_catcher(name=__name__)
-	def wrapped_create3dScene(self, origin, UUID):		
+	def wrapped_create3dScene(self, origin: Any, UUID: Any):		
+		'''Create a basic 3D scene for an imported tool.
+
+		Args:
+			origin: Object import state.
+			UUID: UID of the imported 3D tool.
+		'''
 		try:
 			Fus3d.create3dScene(self, origin, UUID)
 			logger.debug(f"Created 3d Scene for {UUID}")
@@ -2198,7 +2848,18 @@ class Prism_Fusion_Functions(object):
 
 	#	Uses Fusion UI Menu to import FBX or ABC scene
 	@err_catcher(name=__name__)
-	def importLegacy3D(self, origin:Legacy3D_ImportClass, UUID, nodeData, update=False):
+	def importLegacy3D(self, origin:Legacy3D_ImportClass, UUID: Any, nodeData: Any, update: bool=False) -> Any:
+		'''Import a legacy 3D scene in a locked undo group.
+
+		Args:
+			origin: Legacy 3D import state.
+			UUID: State UID.
+			nodeData: Scene import configuration.
+			update (bool): Update argument supplied by the state.
+
+		Returns:
+			The legacy import result.
+		'''
 		comp:Composition_ = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
@@ -2220,7 +2881,19 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def wrapped_importLegacy3D(self, origin:Legacy3D_ImportClass, UUID, nodeData, update=False, doImport=True):
+	def wrapped_importLegacy3D(self, origin:Legacy3D_ImportClass, UUID: Any, nodeData: Any, update: bool=False, doImport: bool=True) -> dict[str, Any]:
+		'''Import a legacy scene and register its associated Fusion tools.
+
+		Args:
+			origin: Legacy 3D import state.
+			UUID: State UID.
+			nodeData: Scene import configuration.
+			update (bool): Update argument supplied by the state.
+			doImport (bool): Import flag returned to the state.
+
+		Returns:
+			dict: Import result and whether the import proceeded.
+		'''
 		comp:Composition_ = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 
@@ -2280,13 +2953,31 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def importLegacyAbc(self, Filepath, origin):
+	def importLegacyAbc(self, Filepath: str, origin: Any) -> Any:
+		'''Import a legacy Alembic scene through Fusion's importer.
+
+		Args:
+			Filepath (str): Alembic file path.
+			origin: Legacy import state.
+
+		Returns:
+			The importer result.
+		'''
 		result = Fus3d.importLegacyAbc(Filepath, self.fusion, origin)
 		return result
 
 
 	@err_catcher(name=__name__)
-	def importLegacyFbx(self, Filepath, origin):
+	def importLegacyFbx(self, Filepath: str, origin: Any) -> Any:
+		'''Import a legacy FBX scene through Fusion's importer.
+
+		Args:
+			Filepath (str): FBX file path.
+			origin: Legacy import state.
+
+		Returns:
+			The importer result.
+		'''
 		result = Fus3d.importLegacyFbx(Filepath, self.fusion, origin)
 		return result
 
@@ -2299,32 +2990,67 @@ class Prism_Fusion_Functions(object):
 	################################################
 
 	@err_catcher(name=__name__)
-	def sm_render_startup(self, origin):
+	def sm_render_startup(self, origin: Any):
+		'''Accept the render startup callback; no setup is implemented.
+
+		Args:
+			origin: Render state.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_render_getRenderLayer(self, origin):
+	def sm_render_getRenderLayer(self, origin: Any) -> Any:
+		'''Return the available render layers for a state.
+
+		Args:
+			origin: Render state.
+
+		Returns:
+			list: Currently empty render layer list.
+		'''
 		rlayerNames = []
 		return rlayerNames
 	
 
 	@err_catcher(name=__name__)
-	def sm_render_refreshPasses(self, origin):
+	def sm_render_refreshPasses(self, origin: Any):
+		'''Accept the refresh-passes callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_render_openPasses(self, origin, item=None):
+	def sm_render_openPasses(self, origin: Any, item: Any=None):
+		'''Accept the open-passes callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+			item: Optional selected pass item.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def removeAOV(self, aovName):
+	def removeAOV(self, aovName: str):
+		'''Accept an AOV removal request; removal is not implemented.
+
+		Args:
+			aovName (str): AOV name.
+		'''
 		pass
 	
 	@err_catcher(name=__name__)
-	def sm_render_preSubmit(self, origin, rSettings):
+	def sm_render_preSubmit(self, origin: Any, rSettings: dict[str, Any]):
+		'''Accept the pre-submit callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+			rSettings (dict): Render settings.
+		'''
 		pass
 
 
@@ -2559,7 +3285,15 @@ class Prism_Fusion_Functions(object):
 
 	#	Gets individual State data from the comp state data based on the UUID
 	@err_catcher(name=__name__)
-	def getMatchingStateDataFromUID(self, toolUID):
+	def getMatchingStateDataFromUID(self, toolUID: str) -> Any:
+		'''Find saved state data by Fusion tool UID.
+
+		Args:
+			toolUID (str): UID to find in the saved state list.
+
+		Returns:
+			The matching state data, or None if no match exists.
+		'''
 		comp = self.getCurrentComp()
 		stateDataRaw = json.loads(self.sm_readStates(self))
 
@@ -2571,12 +3305,17 @@ class Prism_Fusion_Functions(object):
 				logger.debug(f"State data found for: {Fus.getToolNameByUID(comp, toolUID)}")
 				return stateDetails
 
-		logging.warning(f"ERROR: No state details for:  {toolUID}")
+		logger.warning(f"ERROR: No state details for:  {toolUID}")
 		return None
 
 
 	@err_catcher(name=__name__)
-	def isUsingMasterVersion(self):
+	def isUsingMasterVersion(self) -> bool:
+		'''Check whether master version updates are enabled.
+
+		Returns:
+			bool: False if master updates are disabled; otherwise True.
+		'''
 		if not self.core.mediaProducts.getUseMaster():
 			return False
 
@@ -2592,7 +3331,13 @@ class Prism_Fusion_Functions(object):
 
 	#	Executes local master update if required
 	@err_catcher(name=__name__)
-	def handleMasterVersion(self, outputName, masterAction=None):
+	def handleMasterVersion(self, outputName: str, masterAction: Optional[str]=None):
+		'''Apply the requested or selected master version action.
+
+		Args:
+			outputName (str): Render output path.
+			masterAction (str): Optional action; defaults to the UI selection.
+		'''
 		if not self.isUsingMasterVersion():
 			return
 
@@ -2616,7 +3361,14 @@ class Prism_Fusion_Functions(object):
 
 	#	Makes dict for later use in updating Master ver
 	@err_catcher(name=__name__)
-	def saveMasterData(self, rSettings, stateData, outputPath):
+	def saveMasterData(self, rSettings: dict[str, Any], stateData: dict[str, Any], outputPath: str):
+		'''Queue a render state's master update when its selected action requires it.
+
+		Args:
+			rSettings (dict): Render group settings and overrides.
+			stateData (dict): Render state properties.
+			outputPath (str): Render output path.
+		'''
 		if rSettings["masterOvr"]:
 			stateMasterData = [stateData["taskname"], rSettings["handleMaster"], outputPath]
 		else:
@@ -2628,7 +3380,12 @@ class Prism_Fusion_Functions(object):
 
 	#	Executes update Master for each state in dict
 	@err_catcher(name=__name__)
-	def executeGroupMaster(self):
+	def executeGroupMaster(self) -> bool:
+		'''Apply queued master updates for the render group.
+
+		Returns:
+			bool: True if the updates complete without an exception.
+		'''
 		try:
 			for stateData in self.masterData:
 				self.handleMasterVersion(stateData[2], stateData[1])
@@ -2639,7 +3396,18 @@ class Prism_Fusion_Functions(object):
 
 	#	Submits python job to Farm for Master Update
 	@err_catcher(name=__name__)
-	def submitFarmGroupMaster(self, origin, farmPlugin, result, details):
+	def submitFarmGroupMaster(self, origin: Any, farmPlugin: Any, result: Any, details: Any) -> bool:
+		'''Submit dependent master update jobs for a farm render group.
+
+		Args:
+			origin: Render group state.
+			farmPlugin: Farm plugin used for submission.
+			result: Render job submission result.
+			details: Submission details supplied by the caller.
+
+		Returns:
+			bool: True if applicable jobs were submitted successfully.
+		'''
 		#	Gets farm job info
 		try:
 			jobId = farmPlugin.getJobIdFromSubmitResult(result)
@@ -2718,14 +3486,28 @@ path = r\"%s\"
 
 	#	Makes dict for later use in updating Master ver
 	@err_catcher(name=__name__)
-	def saveVersionList(self, outputPath, stateData):
+	def saveVersionList(self, outputPath: str, stateData: dict[str, Any]):
+		'''Queue output path and state data for version information creation.
+
+		Args:
+			outputPath (str): Output directory.
+			stateData (dict): Data to save for the output.
+		'''
 		sData = outputPath, stateData
 		self.versionData.append(sData)
 
 
 	#	Executes versioninfo creation for each state in dict
 	@err_catcher(name=__name__)
-	def executeGroupVersioninfo(self, rSettings):
+	def executeGroupVersioninfo(self, rSettings: dict[str, Any]) -> bool:
+		'''Save version information for queued group render outputs.
+
+		Args:
+			rSettings (dict): Render group settings and overrides.
+
+		Returns:
+			bool: False if a version information file cannot be saved.
+		'''
 		for state in self.versionData:
 			try:
 				filepath = state[0]
@@ -2764,7 +3546,15 @@ path = r\"%s\"
 
 	#	Saves original comp settings
 	@err_catcher(name=__name__)
-	def saveOrigCompSettings(self, comp):
+	def saveOrigCompSettings(self, comp: Any) -> Any:
+		'''Capture composition settings that may be changed for rendering.
+
+		Args:
+			comp: Fusion composition.
+
+		Returns:
+			The saved settings dictionary, or None on failure.
+		'''
 		try:
 			cData = {}
 			cData["orig_frameRange"] = self.getFrameRange(self)
@@ -2783,7 +3573,13 @@ path = r\"%s\"
 
 	#	Resets original comp settings
 	@err_catcher(name=__name__)
-	def loadOrigCompSettings(self, comp, cData):
+	def loadOrigCompSettings(self, comp: Any, cData: Any):
+		'''Restore composition settings captured before rendering.
+
+		Args:
+			comp: Fusion composition.
+			cData: Saved composition settings.
+		'''
 		try:
 			origFrameStart, origFrameEnd = cData["orig_frameRange"]
 			self.setFrameRange(self, origFrameStart, origFrameEnd)
@@ -2799,7 +3595,13 @@ path = r\"%s\"
 
 	#	Changes comp settings based on RenderGroup overrides if applicable
 	@err_catcher(name=__name__)
-	def setCompOverrides(self, comp, rSettings):
+	def setCompOverrides(self, comp: Any, rSettings: dict[str, Any]):
+		'''Apply frame range and resolution overrides to the composition.
+
+		Args:
+			comp: Fusion composition supplied by the caller.
+			rSettings (dict): Render group settings and overrides.
+		'''
 		if "frameOvr" in rSettings and rSettings["frameOvr"]:
 			self.setFrameRange(self, rSettings["frame_start"], rSettings["frame_end"])
 
@@ -2814,7 +3616,14 @@ path = r\"%s\"
 
 	#	Adds a Scale tool if the Scale override is used by the RenderGroup
 	@err_catcher(name=__name__)
-	def addScaletool(self, comp, sv, scaleOvrCode):
+	def addScaletool(self, comp: Any, sv: Any, scaleOvrCode: Any):
+		'''Insert a temporary Scale tool before a Saver.
+
+		Args:
+			comp: Fusion composition.
+			sv: Saver receiving the scaled input.
+			scaleOvrCode: Scale factor.
+		'''
 		try:
 			if sv:
 				#	Add a Scale tool
@@ -2839,6 +3648,7 @@ path = r\"%s\"
 	#	Deletes the temp Scale tools
 	@err_catcher(name=__name__)
 	def deleteTempScaleTools(self):
+		'''Delete the temporary Scale tools created for rendering.'''
 		for tool in self.tempScaleTools:
 			try:
 				tool.Delete()
@@ -2848,7 +3658,14 @@ path = r\"%s\"
 
 	#	Configures all the settings and paths for each state of the RenderGroup
 	@err_catcher(name=__name__)
-	def configureRenderComp(self, origin, comp, rSettings):
+	def configureRenderComp(self, origin: Any, comp: Any, rSettings: dict[str, Any]):
+		'''Prepare group Savers, composition overrides, and output metadata.
+
+		Args:
+			origin: Render group state.
+			comp: Fusion composition to configure.
+			rSettings (dict): Group render settings.
+		'''
 		self.origSaverList = {}
 		self.masterData = []
 		self.versionData = []
@@ -2965,7 +3782,15 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def getHiQualOverride(self, rSettings):
+	def getHiQualOverride(self, rSettings: dict[str, Any]) -> Any:
+		'''Resolve the high-quality render override.
+
+		Args:
+			rSettings (dict): Render group settings.
+
+		Returns:
+			bool or None: Forced quality setting, or None without an override.
+		'''
 		if "hiQualOvr" in rSettings and rSettings["hiQualOvr"]:
 			tempHQ = rSettings["render_HQ"]
 			if tempHQ == "Force HiQ":
@@ -2979,7 +3804,15 @@ path = r\"%s\"
 	
 	
 	@err_catcher(name=__name__)
-	def getBlurOverride(self, rSettings):
+	def getBlurOverride(self, rSettings: dict[str, Any]) -> Any:
+		'''Resolve the motion blur render override.
+
+		Args:
+			rSettings (dict): Render group settings.
+
+		Returns:
+			bool or None: Forced motion blur setting, or None without an override.
+		'''
 		if "blurOvr" in rSettings and rSettings["blurOvr"]:
 			tempBlur = rSettings["render_Blur"]
 			if tempBlur == "Force Use MB":
@@ -2994,7 +3827,15 @@ path = r\"%s\"
 	
 	#	Returns scale type and scale code if scale override
 	@err_catcher(name=__name__)
-	def getScaleOverride(self, rSettings):
+	def getScaleOverride(self, rSettings: dict[str, Any]) -> tuple[Any, ...]:
+		'''Resolve the render scaling override to a type and value.
+
+		Args:
+			rSettings (dict): Render group settings.
+
+		Returns:
+			tuple: Proxy or scale type and value, or two None values.
+		'''
 		if not rSettings["scalingOvr"]:
 			return None, None
 		
@@ -3037,7 +3878,17 @@ path = r\"%s\"
 
 	#	Generates render args dict from overrides
 	@err_catcher(name=__name__)
-	def makeRenderCmd(self, comp, rSettings, group=False):
+	def makeRenderCmd(self, comp: Any, rSettings: dict[str, Any], group: bool=False) -> Any:
+		'''Build Fusion render arguments from the frame range and overrides.
+
+		Args:
+			comp: Fusion composition.
+			rSettings (dict): Render settings.
+			group (bool): Generate arguments for a group render.
+
+		Returns:
+			The render arguments dictionary, or an empty string on failure.
+		'''
 		try:
 			#	Gets appropriate framerange render command
 			renderCmd = self.getFrameRangeRenderCmd(comp, rSettings, group)
@@ -3066,7 +3917,19 @@ path = r\"%s\"
 
 	#	Renders individual State Saver locally
 	@err_catcher(name=__name__)
-	def sm_render_startLocalRender(self, origin, outputPathOnly, outputName, rSettings):
+	def sm_render_startLocalRender(self, origin: Any, outputPathOnly: str, outputName: str, rSettings: dict[str, Any]) -> str:
+		'''Configure a Saver and optionally render it locally.
+
+		Args:
+			origin: Render state.
+			outputPathOnly: Whether to configure the path without rendering.
+			outputName (str): Output file path.
+			rSettings (dict): Render settings.
+
+		Returns:
+			str: Result or error message when the composition is valid.
+		'''
+		logger.debug("Starting local render", output=outputName, output_only=outputPathOnly)
 		comp = self.getCurrentComp()	
 		if self.sm_checkCorrectComp(comp):
 			self.tempScaleTools = []
@@ -3122,7 +3985,16 @@ path = r\"%s\"
 
 	#	Executes a GroupRender on the local machine that allows multiple Savers to render simultaneously	
 	@err_catcher(name=__name__)
-	def sm_render_startLocalGroupRender(self, origin, rSettings):
+	def sm_render_startLocalGroupRender(self, origin: Any, rSettings: dict[str, Any]) -> Any:
+		'''Render a group locally while the composition is locked.
+
+		Args:
+			origin: Render group state.
+			rSettings (dict): Group render settings.
+
+		Returns:
+			The wrapped group render result.
+		'''
 		comp = self.getCurrentComp()
 		comp.Lock()
 
@@ -3134,7 +4006,17 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def wrapped_render_startLocalGroupRender(self, origin, rSettings, comp):
+	def wrapped_render_startLocalGroupRender(self, origin: Any, rSettings: dict[str, Any], comp: Any) -> Any:
+		'''Render group Savers, restore settings, and update output metadata.
+
+		Args:
+			origin: Render group state.
+			rSettings (dict): Group render settings.
+			comp: Fusion composition.
+
+		Returns:
+			A success message, an error tuple, or False for an invalid composition.
+		'''
 		#	Return if the Comps do not match
 		if not self.sm_checkCorrectComp(comp):
 			return False
@@ -3212,7 +4094,15 @@ path = r\"%s\"
 
 	#	Generates a temp file and dir for farm submission
 	@err_catcher(name=__name__)
-	def getFarmTempFilepath(self, origFilepath):
+	def getFarmTempFilepath(self, origFilepath: str) -> tuple[Any, ...]:
+		'''Create the temporary farm directory and return the composition path.
+
+		Args:
+			origFilepath (str): Original composition file path.
+
+		Returns:
+			tuple: Temporary composition path and directory.
+		'''
 		dirPath, fileName = os.path.split(origFilepath)
 
 		#	Add the "TEMP" child directory to the path
@@ -3228,7 +4118,16 @@ path = r\"%s\"
 
 	#	Edit various details for farm submission
 	@err_catcher(name=__name__)
-	def setupFarmDetails(self, origin, rSettings):
+	def setupFarmDetails(self, origin: Any, rSettings: dict[str, Any]) -> Any:
+		'''Build render group metadata for farm submission.
+
+		Args:
+			origin: Render group state.
+			rSettings (dict): Group render settings.
+
+		Returns:
+			dict: Farm submission context and version details.
+		'''
 		context = rSettings["context"]
 		details = context.copy()
 		
@@ -3249,7 +4148,18 @@ path = r\"%s\"
 
 	#	Submits the temp comp file to the Farm plugin for rendering
 	@err_catcher(name=__name__)
-	def sm_render_startFarmGroupRender(self, origin, farmPlugin, rSettings):
+	def sm_render_startFarmGroupRender(self, origin: Any, farmPlugin: Any, rSettings: dict[str, Any]) -> Any:
+		'''Submit a render group while the composition is locked.
+
+		Args:
+			origin: Render group state.
+			farmPlugin: Farm plugin used for submission.
+			rSettings (dict): Group render settings.
+
+		Returns:
+			The wrapped submission result.
+		'''
+		logger.debug("Submitting render group to farm")
 		comp = self.getCurrentComp()
 		comp.Lock()
 
@@ -3261,7 +4171,18 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def wrapped_render_startFarmGroupRender(self, origin, farmPlugin, rSettings, comp):
+	def wrapped_render_startFarmGroupRender(self, origin: Any, farmPlugin: Any, rSettings: dict[str, Any], comp: Any) -> Any:
+		'''Prepare and submit a group render, then restore composition settings.
+
+		Args:
+			origin: Render group state.
+			farmPlugin: Farm plugin used for submission.
+			rSettings (dict): Group render settings.
+			comp: Fusion composition.
+
+		Returns:
+			A success message, error tuple, or False for an invalid composition.
+		'''
 		#	Makes global for later use in versioninfo creation and master update
 		self.rSettings = rSettings
 
@@ -3369,7 +4290,12 @@ path = r\"%s\"
 				
 
 	@err_catcher(name=__name__)
-	def create3DRenderNode(self, stateUID):
+	def create3DRenderNode(self, stateUID: str):
+		'''Create and connect Merge3D and Renderer3D tools for a state tool.
+
+		Args:
+			stateUID (str): UID of the imported scene tool.
+		'''
 		comp:Composition_ = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 		try:
@@ -3401,7 +4327,12 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def sm_view_FocusStateTool(self, stateUID):
+	def sm_view_FocusStateTool(self, stateUID: str):
+		'''Focus the flow view on a state tool, if it exists.
+
+		Args:
+			stateUID (str): UID of the tool to focus.
+		'''
 		comp:Composition_ = self.getCurrentComp()
 		focustool = Fus.getToolByUID(comp, stateUID)
 
@@ -3413,13 +4344,26 @@ path = r\"%s\"
 
 	#	NOT USED HERE
 	@err_catcher(name=__name__)
-	def sm_render_undoRenderSettings(self, origin, rSettings):
+	def sm_render_undoRenderSettings(self, origin: Any, rSettings: dict[str, Any]):
+		'''Accept the render-settings restore callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+			rSettings (dict): Render settings.
+		'''
 		pass
 
 
 	#	Sets Deadline args that are called from Deadline plugin
 	@err_catcher(name=__name__)
-	def sm_render_getDeadlineParams(self, origin, dlParams, homeDir):
+	def sm_render_getDeadlineParams(self, origin: Any, dlParams: Any, homeDir: str):
+		'''Add Fusion plugin and render override settings to Deadline parameters.
+
+		Args:
+			origin: Render state.
+			dlParams: Deadline job and plugin parameter mapping to update.
+			homeDir (str): Directory used for submission files.
+		'''
 		#	Sets Deadling jobinfo arg file location
 		dlParams["jobInfoFile"] = os.path.join(homeDir, "temp", "fusion_submit_info.job")
 
@@ -3452,45 +4396,94 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def sm_render_managerChanged(self, origin, isPandora):
+	def sm_render_managerChanged(self, origin: Any, isPandora: Any):
+		'''Accept the render manager change callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+			isPandora: Whether the selected manager is Pandora.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def getCurrentRenderer(self, origin):
+	def getCurrentRenderer(self, origin: Any) -> str:
+		'''Return the renderer label used by the integration.
+
+		Args:
+			origin: Render state.
+		'''
 		return "Renderer"
 	
 
 	@err_catcher(name=__name__)
-	def getCurrentSceneFiles(self, origin):
+	def getCurrentSceneFiles(self, origin: Any) -> Any:
+		'''Return the current scene file in a list.
+
+		Args:
+			origin: State requesting the scene files.
+		'''
 		curFileName = self.core.getCurrentFileName()
 		scenefiles = [curFileName]
 		return scenefiles
 	
 
 	@err_catcher(name=__name__)
-	def sm_render_getRenderPasses(self, origin):
+	def sm_render_getRenderPasses(self, origin: Any) -> list[Any]:
+		'''Return available render passes for the state.
+
+		Args:
+			origin: Render state.
+
+		Returns:
+			list: Currently empty render pass list.
+		'''
 		return []
 	
 
 	@err_catcher(name=__name__)
-	def sm_render_addRenderPass(self, origin, passName, steps):
+	def sm_render_addRenderPass(self, origin: Any, passName: str, steps: Any):
+		'''Accept a render pass request; adding passes is not implemented.
+
+		Args:
+			origin: Render state.
+			passName (str): Requested pass name.
+			steps: Available pass choices.
+		'''
 		pass
 
 
 	@err_catcher(name=__name__)
-	def sm_render_preExecute(self, origin):
+	def sm_render_preExecute(self, origin: Any) -> Any:
+		'''Return integration warnings before a render state executes.
+
+		Args:
+			origin: Render state.
+
+		Returns:
+			list: Currently empty warning list.
+		'''
 		warnings = []
 		return warnings
 	
 
 	@err_catcher(name=__name__)
-	def getProgramVersion(self, origin):
+	def getProgramVersion(self, origin: Any) -> str:
+		'''Return the integration's program version string.
+
+		Args:
+			origin: State requesting the version.
+		'''
 		return "1.0"
 	
 
 	@err_catcher(name=__name__)
-	def deleteNodes(self, stateUID):
+	def deleteNodes(self, stateUID: str):
+		'''Delete the legacy 3D tools belonging to a state in an undo group.
+
+		Args:
+			stateUID (str): UID of the state whose tools should be removed.
+		'''
 		comp:Composition_ = self.getCurrentComp()
 		comp.StartUndo("delete Legacy3D Nodes")
 		Fus3d.deleteTools(comp, stateUID)
@@ -3552,7 +4545,16 @@ path = r\"%s\"
 
 	#	Creates colored icons for rcl task color menu
 	@err_catcher(name=__name__)
-	def create_color_icon(self, color, diameter=8):
+	def create_color_icon(self, color: Any, diameter: int=8) -> Any:
+		'''Draw a circular color swatch for a task color menu.
+
+		Args:
+			color: Qt color used for the swatch.
+			diameter (int): Swatch width and height in pixels.
+
+		Returns:
+			The pixmap, or None if drawing fails.
+		'''
 		try:
 			# Create a QPixmap to draw the circle
 			pixmap = QPixmap(diameter, diameter)
@@ -3574,7 +4576,12 @@ path = r\"%s\"
 
 	#	Selects desired tools in Comp
 	@err_catcher(name=__name__)
-	def selecttasknodes(self, nodeUIDs):
+	def selecttasknodes(self, nodeUIDs: Any):
+		'''Select the Fusion tools connected to the supplied task node UIDs.
+
+		Args:
+			nodeUIDs: UIDs used to find the connected tools.
+		'''
 		comp = self.getCurrentComp()
 		flow:FlowView_ = comp.CurrentFrame.FlowView
 		# deselect all nodes
@@ -3597,7 +4604,13 @@ path = r\"%s\"
 				pass
 
 	@err_catcher(name=__name__)
-	def colorLegacy3DTaskNodes(self, stateUID, color):
+	def colorLegacy3DTaskNodes(self, stateUID: str, color: Any):
+		'''Apply or clear the tile color of a legacy 3D state's tools.
+
+		Args:
+			stateUID (str): UID identifying the state.
+			color: Fusion RGB color mapping.
+		'''
 		comp = self.getCurrentComp()
 		# in Legacy3d we give an empty list to the parameter with the stateIdinside as only param.
 		statenodesuids:list[str] = Fus3d.getStateNodesList(comp, stateUID)
@@ -3617,7 +4630,13 @@ path = r\"%s\"
 
 	#	Colors tools in Comp
 	@err_catcher(name=__name__)
-	def colorTools(self, toolsToColor, color):
+	def colorTools(self, toolsToColor: list[Any], color: Any):
+		'''Apply or clear the tile color of one or more Fusion tools.
+
+		Args:
+			toolsToColor: Tool or list of tools to color.
+			color: Fusion RGB color mapping.
+		'''
 		comp = self.getCurrentComp()
 
 		#	Handle if Passed Single Tool
@@ -3649,30 +4668,55 @@ path = r\"%s\"
 	
 
 	@err_catcher(name=__name__)
-	def onUserSettingsOpen(self, origin):
+	def onUserSettingsOpen(self, origin: Any):
+		'''Set the Fusion icon on the user settings window.
+
+		Args:
+			origin: User settings window.
+		'''
 		origin.setWindowIcon(QIcon(self.prismAppIcon))
 
 
 	@err_catcher(name=__name__)
-	def onProjectBrowserStartup(self, origin):
+	def onProjectBrowserStartup(self, origin: 'ProjectBrowser'):
+		'''Store the Project Browser and set its Fusion icon.
+
+		Args:
+			origin: Project Browser window.
+		'''
 		self.pbUI = origin
 		origin.setWindowIcon(QIcon(self.prismAppIcon))
 	
 
 	@err_catcher(name=__name__)
-	def onProjectBrowserShow(self, origin):
+	def onProjectBrowserShow(self, origin: 'ProjectBrowser'):
+		'''Close the startup feedback popup when the Project Browser is shown.
+
+		Args:
+			origin: Project Browser window.
+		'''
 		try:
 			self.popup.close()
 		except:
 			pass
 
 
-	def onProjectBrowserClose(self, origin):
+	def onProjectBrowserClose(self, origin: 'ProjectBrowser'):
+		'''Clear the stored Project Browser reference when it closes.
+
+		Args:
+			origin: Project Browser window.
+		'''
 		self.pbUI = None
 
 
 	@err_catcher(name=__name__)
-	def onProjectBrowserCalled(self, popup=None):
+	def onProjectBrowserCalled(self, popup: Any=None):
+		'''Replace the Project Browser startup feedback popup.
+
+		Args:
+			popup: Optional feedback popup.
+		'''
 		#Feedback in case it takes time to open
 		try:
 			self.popup.close()
@@ -3682,9 +4726,14 @@ path = r\"%s\"
 			self.popup = popup
 
 
-	#	Custom Callback from openPrismWindows.py
+	#	Custom callback from the Fusion Prism host.
 	@err_catcher(name=__name__)
-	def onStateManagerCalled(self, popup=None):
+	def onStateManagerCalled(self, popup: Any=None):
+		'''Record the active composition and scan for unassociated Loaders.
+
+		Args:
+			popup: Optional State Manager startup feedback popup.
+		'''
 		#Feedback in case it takes time to open
 		comp = self.getCurrentComp()
 		self.sm_checkCorrectComp(comp, displaypopup=False)
@@ -3702,7 +4751,13 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def onStateManagerOpen(self, origin):
+	def onStateManagerOpen(self, origin: 'StateManager'):
+		'''Configure Fusion-specific State Manager controls and patched methods.
+
+		Args:
+			origin: State Manager window.
+		'''
+		logger.debug("Opening Fusion State Manager")
 		origin.setWindowIcon(QIcon(self.prismAppIcon))
 		#	Remove Import buttons
 		origin.b_createImport.deleteLater()
@@ -3803,7 +4858,12 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def onStateManagerShow(self, origin):
+	def onStateManagerShow(self, origin: 'StateManager'):
+		'''Record and resize the State Manager and close startup feedback.
+
+		Args:
+			origin: State Manager window.
+		'''
 		self.smUI = origin
 
 		##	Resizes the StateManager Window
@@ -3839,12 +4899,25 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def onStateManagerClose(self, origin):
+	def onStateManagerClose(self, origin: 'StateManager'):
+		'''Clear the stored State Manager window when it closes.
+
+		Args:
+			origin: State Manager window.
+		'''
+		logger.debug("Closing Fusion State Manager")
 		self.smUI = None
 
 
 	@err_catcher(name=__name__)
-	def onStateCreated(self, origin, state, stateData):
+	def onStateCreated(self, origin: Any, state: dict[str, Any], stateData: dict[str, Any]):
+		'''Connect folder state check changes to child-state synchronization.
+
+		Args:
+			origin: State Manager.
+			state: Newly created state UI.
+			stateData (dict): Saved state data, if supplied.
+		'''
 		# if state.className in ["ImageRender", "Playblast"]:								#	FROM REMOVING RENDER REZ PRESETS
 		# 	state.b_resPresets.setStyleSheet("padding-left: 1px;padding-right: 1px;")
 
@@ -3853,7 +4926,13 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def sm_onfolderToggle(self, item, column):
+	def sm_onfolderToggle(self, item: Any, column: Any):
+		'''Apply a folder's checked state to its immediate children.
+
+		Args:
+			item: Changed state tree item.
+			column: Changed tree column.
+		'''
 		# item is the same as a state.
 		if item.ui.className == "Folder":
 			for i in range(item.childCount()):
@@ -3866,7 +4945,7 @@ path = r\"%s\"
 
 	#	This is called from the import buttons in the SM (Import Image and Import 3D) or called from outside code
 	@err_catcher(name=__name__)
-	def addImportState(self, origin, stateType, useUi=True, settings=None):
+	def addImportState(self, origin: 'StateManager', stateType: str, useUi: bool=True, settings: Optional[dict[str, Any]]=None):
 		"""
 		for Image_Import settings could be a qt item data or Prism Identifier context, but must be a dict and contain:
 		
@@ -3934,7 +5013,12 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def addRenderGroup(self, origin):
+	def addRenderGroup(self, origin: 'StateManager'):
+		'''Create a RenderGroup state for the current composition.
+
+		Args:
+			origin: State Manager receiving the new state.
+		'''
 		comp = self.getCurrentComp()	
 		if self.sm_checkCorrectComp(comp):
 			origin.createState("RenderGroup")
@@ -3982,7 +5066,13 @@ path = r\"%s\"
 
 	#Right click menu from nodes on state manager to get previous versions.
 	@err_catcher(name=__name__)
-	def rclTree(self, pos, activeList):
+	def rclTree(self, pos: Any, activeList: bool):
+		'''Show the patched State Manager context menu for a state.
+
+		Args:
+			pos: Position within the active state list.
+			activeList: Active-list argument supplied by the State Manager.
+		'''
 		logger.debug("Loading patched function: 'rclTree'")
 		if self.sm_checkCorrectComp(self.getCurrentComp()):
 			sm = self.MP_stateManager
@@ -4097,7 +5187,13 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def showStateMenu (self, listType=None, useSelection=False):
+	def showStateMenu (self, listType: Optional[str]=None, useSelection: bool=False):
+		'''Show the patched state creation menu at the cursor.
+
+		Args:
+			listType (str): Optional import or export list type.
+			useSelection (bool): Use the selected folder as the parent.
+		'''
 		logger.debug("Loading patched function: 'showStateMenu'")
 		
 		comp = self.getCurrentComp()
@@ -4127,6 +5223,7 @@ path = r\"%s\"
 
 	@err_catcher(name=__name__)
 	def pasteStates(self):
+		'''Load copied states from the clipboard into the current State Manager.'''
 		logger.debug("Loading patched function: 'showStateMenu'")
 		
 		comp = self.getCurrentComp()
@@ -4152,7 +5249,16 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
-	def getVersionStackContextFromPath(self, filepath, mediaType=None):
+	def getVersionStackContextFromPath(self, filepath: str, mediaType: Optional[str]=None) -> Any:
+		'''Build version stack context from a render product path.
+
+		Args:
+			filepath (str): Render product path.
+			mediaType (str): Optional media type.
+
+		Returns:
+			The context without version, comment, or user fields.
+		'''
 		logger.debug("Loading patched function: 'getVersionStackContextFromPath'")
 
 		# context = self.core.paths.getRenderProductData(filepath)
@@ -4219,7 +5325,12 @@ path = r\"%s\"
 	#	These two functions edited take into account the dynamic padding,
 	# 	and to use the patched Media Player.
 	@err_catcher(name=__name__)
-	def compGetImportSource(self):
+	def compGetImportSource(self) -> Any:
+		'''Get media source paths and frame ranges using project frame padding.
+
+		Returns:
+			list: Source path and first and last frame for each source.
+		'''
 		logger.debug("Loading patched function: 'compGetImportSource'")
 
 		mediaPlayer = self.MP_mediaPlayer 		#	added this is refered as self in the original.
@@ -4249,7 +5360,12 @@ path = r\"%s\"
 		return sourceData
 
 	@err_catcher(name=__name__)
-	def compGetImportPasses(self):
+	def compGetImportPasses(self) -> Any:
+		'''Get media pass paths and frame ranges using project frame padding.
+
+		Returns:
+			list: Pass path and first and last frame for each pass.
+		'''
 		logger.debug("Loading patched function: 'compGetImportPasses'")
 
 		mediaPlayer = self.MP_mediaPlayer 			#	added this is refered as self in the original.
@@ -4320,7 +5436,13 @@ path = r\"%s\"
 
 	#	This imports shotcams as a legacy
 	@err_catcher(name=__name__)
-	def importShotCam(self):
+	def importShotCam(self) -> bool:
+		'''Update or create a legacy shot camera import for the current shot.
+
+		Returns:
+			bool or None: False if the shot camera cannot be imported;
+				otherwise None.
+		'''
 		logger.debug("Loading state manager patched function: 'importShotCam'")
 		if self.sm_checkCorrectComp(self.getCurrentComp()):
 			sm = self.MP_stateManager
@@ -4383,7 +5505,26 @@ path = r\"%s\"
 
 #	Popup for import options
 class ImageImportDialogue(QDialog):
-	def __init__(self, text, title, buttons, parent=None, checked=False):
+	'''Ask for an image import action and optional wireless/sorting override.
+
+	Args:
+		text (str): Message shown in the dialog.
+		title (str): Window title.
+		buttons (list): Labels for the available actions.
+		parent: Optional parent widget.
+		checked (bool): Compatibility argument.
+	'''
+
+	def __init__(self, text: str, title: str, buttons: Any, parent: Any=None, checked: bool=False):
+		'''Build the import-options dialog and connect its buttons.
+
+		Args:
+			text (str): Message shown in the dialog.
+			title (str): Window title.
+			buttons (list): Labels for the available actions.
+			parent: Optional parent widget.
+			checked (bool): Compatibility argument.
+		'''
 		super().__init__(parent)
 
 		self.setWindowTitle(title)
@@ -4421,10 +5562,20 @@ class ImageImportDialogue(QDialog):
 		# Set dialog layout
 		self.setLayout(layout)
 
-	def set_checkbox_checked_state(self, checked):
+	def set_checkbox_checked_state(self, checked: bool):
+		'''Set the wireless/sorting override checkbox.
+
+		Args:
+			checked (bool): New checkbox state.
+		'''
 		self.checkbox.setChecked(checked)
 
-	def handle_button_clicked(self, button):
+	def handle_button_clicked(self, button: Any):
+		'''Record the selected action and checkbox state, then accept the dialog.
+
+		Args:
+			button: Button clicked in the dialog.
+		'''
 		self.checkbox_checked = self.checkbox.isChecked()
 		self.clicked_button_text = self.button_map[button]
 		self.accept()  # Close the dialog

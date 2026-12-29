@@ -51,8 +51,8 @@
 	
 import pyautogui
 import time
-import tkinter as tk
-import logging
+from Prism_Fusion_Logger import getLogger
+import BlackmagicFusion as bmd
 # import os
 # import pyperclip
 
@@ -61,7 +61,7 @@ import Libs.Prism_Fusion_lib_Helper as Helper
 
 from PrismUtils.Decorators import err_catcher as err_catcher
 
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Any
 if TYPE_CHECKING:
     from StateManagerNodes.fus_Legacy3D_Import import Legacy3D_ImportClass
 else:
@@ -73,11 +73,21 @@ else:
     Input_ = Any
     Output_ = Any
 	
-logger = logging.getLogger(__name__)
+logger = getLogger("LIB 3D")
 
 
 
-def createUsdScene(plugin, origin, UUID):
+###################################
+########   SCENE HELPERS   ########
+
+def createUsdScene(plugin: Any, origin: Any, UUID: Any):
+    '''Connect a USD Loader to a new uMerge and uRenderer.
+
+    Args:
+        plugin: Fusion plugin providing the current composition.
+        origin: The Prism state requesting the scene.
+        UUID (str): UID of the existing USD Loader.
+    '''
 
     comp = plugin.getCurrentComp()
     flow = comp.CurrentFrame.FlowView
@@ -101,7 +111,14 @@ def createUsdScene(plugin, origin, UUID):
     flow.SetPos(uRender, usdTool_x + 4, usdTool_y)
 
 
-def create3dScene(plugin, origin, UUID):
+def create3dScene(plugin: Any, origin: Any, UUID: Any):
+    '''Connect an imported 3D tool to a new Merge3D and Renderer3D.
+
+    Args:
+        plugin: Fusion plugin providing the current composition.
+        origin: The Prism state requesting the scene.
+        UUID (str): UID of the existing import tool.
+    '''
 
     comp = plugin.getCurrentComp()
     flow = comp.CurrentFrame.FlowView
@@ -140,16 +157,27 @@ abc_options = {
 }
 
 
+##################################
+########   UI IMPORT      ########
+
 def focusFusionDialog(fusion:Fusion_, msg:str, importFPS:float=24.0)->int:
+    '''Prompt before automating Fusion's legacy 3D import dialog.
+
+    Args:
+        fusion: Fusion scripting object used to create the dialog.
+        msg (str): Message explaining the import operation.
+        importFPS (float): Initial Alembic sampling rate.
+
+    Returns:
+        tuple: Timeout in seconds and sampling rate; closing returns a timeout of -1.
+    '''
     ui = fusion.UIManager
     disp = bmd.UIDispatcher(ui)
 
     spinner_value = 0  # Variable to store the spinner value
     samplingrate_value = 0
 
-    tkinter = tk.Tk()
-    screen_width = tkinter.winfo_screenwidth()
-    screen_height = tkinter.winfo_screenheight()
+    screen_width, screen_height = pyautogui.size()
 
     center_x = screen_width // 2
     center_y = screen_height // 2
@@ -206,7 +234,12 @@ def focusFusionDialog(fusion:Fusion_, msg:str, importFPS:float=24.0)->int:
     itm = dlg.GetItems()
 
     # The window was closed
-    def _func(ev):
+    def _func(ev: Any):
+        '''Cancel the import when the dialog is closed.
+
+        Args:
+            ev: Fusion UI close event.
+        '''
         nonlocal spinner_value
         nonlocal samplingrate_value
         spinner_value = -1
@@ -214,7 +247,12 @@ def focusFusionDialog(fusion:Fusion_, msg:str, importFPS:float=24.0)->int:
     dlg.On.Legacy3DWin.Close = _func
 
     # Add your GUI element based event functions here:
-    def _func(ev):
+    def _func(ev: Any):
+        '''Capture the import options and exit the dialog loop.
+
+        Args:
+            ev: Fusion UI button event.
+        '''
         nonlocal spinner_value
         nonlocal samplingrate_value
         spinner_value = itm['Spinner'].Value  # Retrieve the spinner value
@@ -229,7 +267,19 @@ def focusFusionDialog(fusion:Fusion_, msg:str, importFPS:float=24.0)->int:
     return spinner_value, samplingrate_value
 
 
-def doUiImport(fusion:Fusion_, formatCall:str, interval:float, filepath:str, timeoutsecs:int):
+def doUiImport(fusion:Fusion_, formatCall:str, interval:float, filepath:str, timeoutsecs:int) -> bool:
+    '''Trigger a Fusion import action and enter the file path through the UI.
+
+    Args:
+        fusion: Fusion scripting object.
+        formatCall (str): Fusion utility action for the import format.
+        interval (float): Delay between UI automation steps, in seconds.
+        filepath (str): File path to enter in the import dialog.
+        timeoutsecs (int): Maximum wait configured for imported tools.
+
+    Returns:
+        bool: Whether Fusion has selected tools after the import attempt.
+    '''
     comp:Composition_ = fusion.GetCurrentComp()
     #Call the dialog
     fusion.QueueAction("Utility_Show", {"id":formatCall})
@@ -253,7 +303,21 @@ def doUiImport(fusion:Fusion_, formatCall:str, interval:float, filepath:str, tim
         return False
     
 
-def importFormatByUI(fusion:Fusion_, origin:Legacy3D_ImportClass, formatCall:str, filepath:str, global_scale:float, options:dict = None, interval:float = 0.5):
+def importFormatByUI(fusion:Fusion_, origin:Legacy3D_ImportClass, formatCall:str, filepath:str, global_scale:float, options:dict[str, Any] = None, interval:float = 0.5) -> Any:
+    '''Prompt and automate a legacy Fusion 3D import.
+
+    Args:
+        fusion: Fusion scripting object.
+        origin: Legacy 3D import state.
+        formatCall (str): Fusion utility action for the import format.
+        filepath (str): File to import.
+        global_scale (float): Legacy scale argument retained by callers.
+        options (dict or None): Alembic import preferences to apply.
+        interval (float): Delay between UI automation steps, in seconds.
+
+    Returns:
+        bool: Whether selected tools were found after attempting the import.
+    '''
     origin.stateManager.showMinimized()
     versionInfoPath = origin.core.getVersioninfoPath(
         origin.core.products.getVersionInfoPathFromProductFilepath(filepath)
@@ -293,6 +357,16 @@ def importFormatByUI(fusion:Fusion_, origin:Legacy3D_ImportClass, formatCall:str
 
 
 def importLegacyAbc(importPath:str, fusion:Fusion_, origin:Legacy3D_ImportClass)->bool:
+    '''Import an Alembic scene through Fusion's legacy UI.
+
+    Args:
+        importPath (str): Alembic file path.
+        fusion: Fusion scripting object.
+        origin: Legacy 3D import state.
+
+    Returns:
+        bool: Whether selected tools were found after the import attempt.
+    '''
     return importFormatByUI(
                             fusion=fusion, 
                             origin=origin, 
@@ -304,6 +378,16 @@ def importLegacyAbc(importPath:str, fusion:Fusion_, origin:Legacy3D_ImportClass)
 
 
 def importLegacyFbx(importPath:str, fusion:Fusion_, origin:Legacy3D_ImportClass)->bool:
+    '''Import an FBX scene through Fusion's legacy UI.
+
+    Args:
+        importPath (str): FBX file path.
+        fusion: Fusion scripting object.
+        origin: Legacy 3D import state.
+
+    Returns:
+        bool: Whether selected tools were found after the import attempt.
+    '''
     return importFormatByUI(
                             fusion=fusion, 
                             origin=origin,  
@@ -313,7 +397,21 @@ def importLegacyFbx(importPath:str, fusion:Fusion_, origin:Legacy3D_ImportClass)
                         )
 
 
-def createLegacy3DScene(origin:Legacy3D_ImportClass, comp:Composition_, flow:FlowView_, filename:str, toolData:dict, stateUUID:str, initcoords:tuple=tuple((0,0)))->bool:
+def createLegacy3DScene(origin:Legacy3D_ImportClass, comp:Composition_, flow:FlowView_, filename:str, toolData:dict[str, Any], stateUUID:str, initcoords:tuple[Any, ...]=tuple((0,0)))->bool:
+    '''Register and position imported legacy 3D tools for a Prism state.
+
+    Args:
+        origin: Legacy 3D import state.
+        comp: Fusion composition containing the imported tools.
+        flow: The composition's FlowView.
+        filename (str): Imported file name passed by the caller.
+        toolData (dict): Prism product and version data for the tools.
+        stateUUID (str): UID of the import state and its root tool.
+        initcoords (tuple): Initial position for the imported root.
+
+    Returns:
+        list or bool: Imported tools, or False when no tools were imported.
+    '''
     #   check if there was a merge3D in the import and where was it connected to
     importedTools:list[Tool_] = comp.GetToolList(True).values()
     isUpdate:bool = False
@@ -442,7 +540,18 @@ def createLegacy3DScene(origin:Legacy3D_ImportClass, comp:Composition_, flow:Flo
         return result
 
 
-def getNode(obj:str|dict|Tool_)->dict:
+######################################
+########   IMPORTED TOOLS     ########
+
+def getNode(obj:str|dict|Tool_)->dict[str, Any]:
+    '''Normalize a tool, name, or node record to a name dictionary.
+
+    Args:
+        obj: Fusion tool, tool name, or dictionary containing ``name``.
+
+    Returns:
+        dict: A dictionary containing the tool name.
+    '''
     if type(obj) == str:
         node = {"name": obj}
     elif type(obj) == dict:
@@ -453,6 +562,11 @@ def getNode(obj:str|dict|Tool_)->dict:
 
 
 def selectNodes(origin:Legacy3D_ImportClass):
+    '''Collect valid selected state objects; the selection operation is disabled.
+
+    Args:
+        origin: Legacy 3D import state containing the object list.
+    '''
     if origin.lw_objects.selectedItems() != []:
         nodes:list[dict] = []
         for i in origin.lw_objects.selectedItems():
@@ -462,11 +576,29 @@ def selectNodes(origin:Legacy3D_ImportClass):
         # select(nodes)
 
 
-def isNodeValid(origin, handle):
+def isNodeValid(origin: Any, handle: Any) -> bool:
+    '''Accept a node handle for the legacy 3D object list.
+
+    Args:
+        origin: Legacy 3D import state.
+        handle: Node record to validate.
+
+    Returns:
+        bool: Always True in the current implementation.
+    '''
     return True
 
 
 def getObject(comp:Composition_, node:str|dict)->Tool_:
+    '''Look up a Fusion tool by its name or node record.
+
+    Args:
+        comp: Fusion composition to search.
+        node (str or dict): Tool name or dictionary containing ``name``.
+
+    Returns:
+        The matching Fusion tool, or None if Fusion cannot find it.
+    '''
     if type(node) == str:
         node = getNode(node)
 
@@ -474,11 +606,26 @@ def getObject(comp:Composition_, node:str|dict)->Tool_:
 
 
 def applyProductSufix(originalName:str, origin:Legacy3D_ImportClass)->str:
+    '''Append the import path's product segment to a tool name.
+
+    Args:
+        originalName (str): Existing tool name.
+        origin: Legacy 3D import state containing the import path.
+
+    Returns:
+        str: The name with the product segment appended.
+    '''
     newName:str = originalName + "_" + origin.importPath.split("_")[-2]
     return newName
 
 
 def cleanbeforeImport(origin:Legacy3D_ImportClass, stateUID:str):
+    '''Delete the state's existing nodes and clear its object list.
+
+    Args:
+        origin: Legacy 3D import state.
+        stateUID (str): UID identifying the state to clean.
+    '''
     # if origin.nodes == []:
     #     return
     # nodes:list[dict] = []
@@ -490,6 +637,12 @@ def cleanbeforeImport(origin:Legacy3D_ImportClass, stateUID:str):
 
 
 def deleteTools(comp:Composition_, stateUID:str):
+    '''Delete the composition tools associated with a legacy import state.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        stateUID (str): UID identifying the state.
+    '''
     # aggregateData = CompDb.loadPrismFileDb(comp)
     stateTools:list[Tool_] = getToolsFromNodeList(comp, getStateNodesList(comp, stateUID))
     for tool in stateTools:
@@ -512,7 +665,15 @@ def deleteTools(comp:Composition_, stateUID:str):
 #     return stateTypes
 
 
-def getAllNodes(comp:Composition_) -> dict:
+def getAllNodes(comp:Composition_) -> dict[str, Any]:
+    '''Find composition tools carrying Prism UIDs and state data.
+
+    Args:
+        comp: Fusion composition to search.
+
+    Returns:
+        dict: Prism UIDs mapped to their Fusion tools.
+    '''
     # cpData = CompDb.loadPrismFileDb(comp)
     # stateTypes:list[str] = getNodeStateTypes(comp)
     nodes: dict = {}
@@ -527,6 +688,15 @@ def getAllNodes(comp:Composition_) -> dict:
 
 
 def getStateNodesList(comp:Composition_, stuid:str) -> list[str]:
+    '''Find the Prism tool UIDs associated with an import state.
+
+    Args:
+        comp: Fusion composition to search.
+        stuid (str): UID of the import state.
+
+    Returns:
+        list[str]: UIDs of tools belonging to the state.
+    '''
     # Get a list of the state nodes UIDS
     tools: list[str] = []
     for l in comp.GetToolList(False).values():
@@ -539,6 +709,15 @@ def getStateNodesList(comp:Composition_, stuid:str) -> list[str]:
 
 
 def getStateNodesOrigNameList(comp:Composition_, nodeUIDlist:list[str]) -> list[str]:
+    '''Read stored original tool names for the supplied Prism UIDs.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        nodeUIDlist (list[str]): UIDs of tools to inspect.
+
+    Returns:
+        list[str]: Original names present in the tools' Prism data.
+    '''
     nodes:dict = getAllNodes(comp)
     nodeNmLs:list[str] = []
 
@@ -554,6 +733,15 @@ def getStateNodesOrigNameList(comp:Composition_, nodeUIDlist:list[str]) -> list[
 
 
 def getToolsFromNodeList(comp:Composition_, nodeUIDlist:list[str]) -> list[Tool_]:
+    '''Resolve Prism UIDs to Fusion tools, omitting missing UIDs.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        nodeUIDlist (list[str]): UIDs to resolve.
+
+    Returns:
+        list: The matching Fusion tools.
+    '''
     nodes:dict = getAllNodes(comp)
     tools:list[Tool_] = []
 
@@ -565,6 +753,18 @@ def getToolsFromNodeList(comp:Composition_, nodeUIDlist:list[str]) -> list[Tool_
 
 
 def ReplaceBeforeImport(origin:Legacy3D_ImportClass, comp:Composition_, stateUID:str, newtools:list[Tool_], sceneTool:Tool_)->tuple[bool, list[str], list[str]]:
+    '''Reconnect and reposition replacement tools before removing old imports.
+
+    Args:
+        origin: Legacy 3D import state.
+        comp: Fusion composition containing old and replacement tools.
+        stateUID (str): UID of the existing import state.
+        newtools (list): Newly imported Fusion tools.
+        sceneTool: Root tool of the new scene.
+
+    Returns:
+        tuple: Update flag, positioned tool names, and failed connection descriptions.
+    '''
     alldbnodes:dict = getAllNodes(comp)
     statenodesuids:list[str] = getStateNodesList(comp, stateUID)
     stateNodesNames:list[str] = getStateNodesOrigNameList(comp, statenodesuids)

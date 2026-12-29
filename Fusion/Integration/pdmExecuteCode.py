@@ -45,12 +45,18 @@
 #                          josh@alta-arts.com
 #
 ###########################################################################
-
-## This file is for developers and allows execution of code in the context of an existing prism core.                   ##
-## It uses Fusion Data Attributes to set the command to be retrieved from the Holder Class which executes the command.  ##
+#
+#
+#   This file is for developers and allows execution of code in the context of an existing prism core.
+#   The code is stored on the current composition and executed by the Prism host.
+#
+#
 
 
 import BlackmagicFusion as bmd
+import Prism_Fusion_Bridge as Bridge
+from typing import Any
+logger = Bridge.getLogger("DEVELOPER TOOLS")
 ui = fu.UIManager
 disp = bmd.UIDispatcher(ui)
 comp = fusion.GetCurrentComp()
@@ -103,7 +109,12 @@ dlg = disp.AddWindow({ "WindowTitle": "Run Code with global Prism Core", "ID": "
 itm = dlg.GetItems()
 
 # The window was closed
-def _func(ev):
+def _func(ev: Any):
+	'''Stop the dispatcher loop when the developer window closes.
+
+	Args:
+	    ev: Fusion window close event.
+	'''
 	disp.ExitLoop()
 dlg.On.RunCode.Close = _func
 
@@ -113,17 +124,29 @@ dlg.On.RunCode.Close = _func
 # 	print(itm['MyTxt'].PlainText)
 # dlg.On.MyTxt.TextChanged = _func
 
-def executeCode(ev):
+def executeCode(ev: Any):
+    '''Save the editor contents on the composition and dispatch them to Prism.
+
+    Args:
+        ev: Fusion button click event.
+    '''
     data = itm['MyTxt'].PlainText
     comp = fusion.GetCurrentComp()
     comp.SetData("cmd", data)
-    uimanager = bmd.scriptapp("Fusion").UIManager
-    holders = uimanager.FindWindows("PrismHolder")
-    holder = holders[len(holders)]
-    holder.GetItems()["rcip"].Click()
+    try:
+        logger.debug("Sending developer code to Prism host")
+        Bridge.dispatchAction(fusion, "executeCode")
+    except Exception as exc:
+        logger.exception("Unable to execute developer code")
+        print("[Prism Error] Unable to execute developer code: %s" % exc)
 dlg.On.run.Clicked = executeCode
 
-def clearcode(ev):
+def clearcode(ev: Any):
+    '''Clear the editor and the code saved on the current composition.
+
+    Args:
+        ev: Fusion button click event.
+    '''
     data = itm['MyTxt'].PlainText
     comp = fusion.GetCurrentComp()
     comp.SetData("cmd", "")

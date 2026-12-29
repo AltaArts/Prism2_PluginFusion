@@ -52,13 +52,13 @@
 
 import os
 import re
-import logging
+from Prism_Fusion_Logger import getLogger
 
 import Libs.Prism_Fusion_lib_Helper as Helper
 
 from PrismUtils.Decorators import err_catcher as err_catcher
 
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple
+from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Any
 if TYPE_CHECKING:
     pass
 else:
@@ -74,7 +74,7 @@ Color = int
 UUID = str
 Toolname = str
 
-logger = logging.getLogger(__name__)
+logger = getLogger("LIB FUSION")
 
 
 #####################################################################################
@@ -111,8 +111,20 @@ logger = logging.getLogger(__name__)
 ####################################################################################
 
 
-#	Returns the filename of the current comp
-def getCurrentFileName(comp, origin=None, path=True) -> str:
+#####################################
+########   COMPOSITION DATA  ########
+
+def getCurrentFileName(comp: Any, origin: Any=None, path: bool=True) -> str:
+    '''Read the current composition's file path.
+
+    Args:
+        comp: Fusion composition, or None.
+        origin: Prism callback origin.
+        path (bool): Compatibility argument used by Prism callers.
+
+    Returns:
+        str or None: The path, an empty string without a composition, or None on error.
+    '''
     try:
         if comp is None:
             currentFileName = ""
@@ -125,7 +137,18 @@ def getCurrentFileName(comp, origin=None, path=True) -> str:
         logger.warning(f"ERROR: Failed to get current filename:\n{e}")
 
 
-def openScene(fusion, sceneFormats:list, filepath:str, force=False) -> bool:
+def openScene(fusion: Any, sceneFormats:list[Any], filepath:str, force: bool=False) -> bool:
+    '''Ask Fusion to load a supported composition file.
+
+    Args:
+        fusion: Fusion scripting object.
+        sceneFormats (list): Supported file extensions.
+        filepath (str): Composition path.
+        force (bool): Compatibility argument used by Prism callers.
+
+    Returns:
+        bool: False for an unsupported extension; True after a load attempt.
+    '''
     if os.path.splitext(filepath)[1] not in sceneFormats:
         return False
 
@@ -138,7 +161,17 @@ def openScene(fusion, sceneFormats:list, filepath:str, force=False) -> bool:
     return True
 
 
-def saveScene(comp, filepath:str, details={}) -> bool:
+def saveScene(comp: Any, filepath:str, details: Any={}) -> bool:
+    '''Save a Fusion composition to the supplied path.
+
+    Args:
+        comp: Fusion composition to save.
+        filepath (str): Destination file path.
+        details (dict): Compatibility metadata supplied by Prism.
+
+    Returns:
+        bool: True if Fusion reports a successful save.
+    '''
     try:
         #Save function returns True on success, False on failure
         result = comp.Save(filepath)
@@ -152,7 +185,15 @@ def saveScene(comp, filepath:str, details={}) -> bool:
         return False
     
 
-def getFrameRange(comp) -> Tuple[int, int]:
+def getFrameRange(comp: Any) -> Tuple[int, int]:
+    '''Get the composition's global frame range.
+
+    Args:
+        comp: Fusion composition to inspect.
+
+    Returns:
+        list: Start and end frames, or two None values on error.
+    '''
     try:
         startframe = comp.GetAttrs()["COMPN_GlobalStart"]
         endframe = comp.GetAttrs()["COMPN_GlobalEnd"]
@@ -163,7 +204,14 @@ def getFrameRange(comp) -> Tuple[int, int]:
     
 
 #	Sets the supplied framerange to the comp
-def setFrameRange(comp, startFrame:int, endFrame:int):
+def setFrameRange(comp: Any, startFrame:int, endFrame:int):
+    '''Set the global and render frame ranges on a composition.
+
+    Args:
+        comp: Fusion composition to update.
+        startFrame (int): First frame.
+        endFrame (int): Last frame.
+    '''
     try:
         comp.SetAttrs(
             {
@@ -183,7 +231,15 @@ def setFrameRange(comp, startFrame:int, endFrame:int):
         logger.warning(f"ERROR: Could not set framerange in the comp:\n{e}")
 
 
-def getRenderRange(comp) -> Tuple[int, int]:
+def getRenderRange(comp: Any) -> Tuple[int, int]:
+    '''Get the composition's render frame range.
+
+    Args:
+        comp: Fusion composition to inspect.
+
+    Returns:
+        list: Start and end render frames, or two None values on error.
+    '''
     try:
         startframe = comp.GetAttrs()["COMPN_RenderStart"]
         endframe = comp.GetAttrs()["COMPN_RenderEnd"]
@@ -194,7 +250,14 @@ def getRenderRange(comp) -> Tuple[int, int]:
     
 
 #	Sets the supplied framerange to the comp
-def setRenderRange(comp, startFrame:int, endFrame:int):
+def setRenderRange(comp: Any, startFrame:int, endFrame:int):
+    '''Set the composition's render frame range.
+
+    Args:
+        comp: Fusion composition to update.
+        startFrame (int): First render frame.
+        endFrame (int): Last render frame.
+    '''
     try:
         comp.SetAttrs(
             {
@@ -207,7 +270,15 @@ def setRenderRange(comp, startFrame:int, endFrame:int):
         logger.warning(f"ERROR: Could not set framerange in the comp:\n{e}")
 
 
-def getFPS(comp) -> float:
+def getFPS(comp: Any) -> float:
+    '''Get the composition's frame rate.
+
+    Args:
+        comp: Fusion composition to inspect.
+
+    Returns:
+        float or None: The frame rate, or None on error.
+    '''
     try:
         return comp.GetPrefs()["Comp"]["FrameFormat"]["Rate"]
     except Exception as e:
@@ -215,14 +286,31 @@ def getFPS(comp) -> float:
         return None
     
 
-def setFPS(comp, fps:float):
+def setFPS(comp: Any, fps:float) -> Any:
+    '''Set the composition's frame rate.
+
+    Args:
+        comp: Fusion composition to update.
+        fps (float): Frames per second.
+
+    Returns:
+        The result returned by Fusion's SetPrefs, or None on error.
+    '''
     try:
         return comp.SetPrefs({"Comp.FrameFormat.Rate": fps})
     except:
         logger.warning(f"ERROR: Failed to set the fps to the comp")
 
 
-def getResolution(comp) -> Tuple[int, int]:
+def getResolution(comp: Any) -> Tuple[int, int]:
+    '''Get the composition's frame dimensions.
+
+    Args:
+        comp: Fusion composition to inspect.
+
+    Returns:
+        list: Width and height, or two None values on error.
+    '''
     try:
         width = comp.GetPrefs()[
             "Comp"]["FrameFormat"]["Width"]
@@ -236,7 +324,14 @@ def getResolution(comp) -> Tuple[int, int]:
         return [None, None]
 
 
-def setResolution(comp, width:int=None, height:int=None):
+def setResolution(comp: Any, width:int=None, height:int=None):
+    '''Set the composition's frame dimensions.
+
+    Args:
+        comp: Fusion composition to update.
+        width (int): Frame width.
+        height (int): Frame height.
+    '''
     try:
         comp.SetPrefs(
             {
@@ -248,7 +343,15 @@ def setResolution(comp, width:int=None, height:int=None):
         logger.warning(f"ERROR: Failed to set the resolution to the comp:\n{e}")
 
 
-def getCurrentFrame(comp) -> int:
+def getCurrentFrame(comp: Any) -> int:
+    '''Get the composition's current frame.
+
+    Args:
+        comp: Fusion composition to inspect.
+
+    Returns:
+        int or None: The current frame, or None on error.
+    '''
     try:
         return comp.CurrentTime
     
@@ -257,8 +360,23 @@ def getCurrentFrame(comp) -> int:
         return None
 
 
-#   Adds tool of specified type and configures given data
-def addTool(comp:Composition_, toolType:str, toolData:dict={}, xPos:int=-32768, yPos:int=-32768, autoConnect=1) -> Tool:
+##################################
+########   TOOL DATA      ########
+
+def addTool(comp:Composition_, toolType:str, toolData:dict[str, Any]={}, xPos:int=-32768, yPos:int=-32768, autoConnect: int=1) -> Tool:
+    '''Create a Fusion tool and apply its Prism data.
+
+    Args:
+        comp: Fusion composition receiving the tool.
+        toolType (str): Fusion tool type to create.
+        toolData (dict): Properties and Prism metadata to apply.
+        xPos (int): FlowView X position, or Fusion's default sentinel.
+        yPos (int): FlowView Y position, or Fusion's default sentinel.
+        autoConnect: Fusion's automatic connection setting.
+
+    Returns:
+        The new Fusion tool, or None if creation fails.
+    '''
     try:
         tool = comp.AddTool(toolType, xPos, yPos, autoConnect)
         configureTool(tool, toolData)
@@ -270,7 +388,16 @@ def addTool(comp:Composition_, toolType:str, toolData:dict={}, xPos:int=-32768, 
         return None
 
 
-def configureTool(tool:Tool_, toolData:dict={}) -> None:
+def configureTool(tool:Tool_, toolData:dict[str, Any]={}):
+    '''Apply supported tool settings and save the supplied Prism metadata.
+
+    Args:
+        tool: Fusion tool to configure.
+        toolData (dict): Tool names, file paths, format, frame range, and metadata.
+
+    Returns:
+        The configured Fusion tool.
+    '''
     if "toolName" in toolData:
         tool.SetAttrs({'TOOLS_Name' : toolData['toolName']})
     if "nodeName" in toolData:
@@ -320,12 +447,24 @@ def configureTool(tool:Tool_, toolData:dict={}) -> None:
     return tool
 
 
-def addToolData(tool:Tool_, toolData:dict={}) -> None:
+def addToolData(tool:Tool_, toolData:dict[str, Any]={}):
+    '''Store Prism metadata on a Fusion tool.
+
+    Args:
+        tool: Fusion tool receiving the data.
+        toolData (dict): Data stored under ``Prism_ToolData``.
+    '''
     #   add the DB data to be able to reconstruct it
     tool.SetData('Prism_ToolData', toolData)
 
 
-def updateToolData(tool:Tool_, updateData:dict={}) -> None:
+def updateToolData(tool:Tool_, updateData:dict[str, Any]={}):
+    '''Merge updated values into a tool's stored Prism metadata.
+
+    Args:
+        tool: Fusion tool to update.
+        updateData (dict): Keys and values to merge.
+    '''
     tData = getToolData(tool)
 
     if tData is None:
@@ -336,7 +475,15 @@ def updateToolData(tool:Tool_, updateData:dict={}) -> None:
 
 
 #   Returns Prism Data contained in Tool
-def getToolData(tool:Tool) -> dict:
+def getToolData(tool:Tool) -> dict[str, Any]:
+    '''Read Prism metadata stored on a Fusion tool.
+
+    Args:
+        tool: Fusion tool to inspect.
+
+    Returns:
+        dict or None: Stored data, None for no tool, or an empty dict on error.
+    '''
     try:
         if tool:
             toolData = tool.GetData('Prism_ToolData')
@@ -347,12 +494,30 @@ def getToolData(tool:Tool) -> dict:
         return {}
     
 
-def getToolDataByUID(comp, toolUID:str, cache:dict=None) -> dict:
+def getToolDataByUID(comp: Any, toolUID:str, cache:dict[str, Any]=None) -> dict[str, Any]:
+    '''Read stored Prism data from a tool identified by UID.
+
+    Args:
+        comp: Fusion composition containing the tool.
+        toolUID (str): Prism tool UID.
+        cache: Optional collection of tools to search.
+
+    Returns:
+        dict or None: The tool's stored Prism data.
+    '''
     tool = getToolByUID(comp, toolUID, cache=cache)
     return getToolData(tool)
 
 
 def getUidFromTool(tool:Tool) -> str:
+    '''Read the tool UID from stored Prism metadata.
+
+    Args:
+        tool: Fusion tool to inspect.
+
+    Returns:
+        str or None: The stored UID, or None if no Prism data exists.
+    '''
     tData = getToolData(tool)
     if tData:
         return tData["toolUID"]
@@ -361,7 +526,17 @@ def getUidFromTool(tool:Tool) -> str:
 
 
 #   Return list of Tool UIDs for a given State UID
-def getUIDsFromStateUIDs(comp, stateUID:str, includeConn:bool=True) -> list:
+def getUIDsFromStateUIDs(comp: Any, stateUID:str, includeConn:bool=True) -> list[Any]:
+    '''Get tool UIDs associated with a Prism state.
+
+    Args:
+        comp: Fusion composition to search.
+        stateUID (str): UID of the Prism state.
+        includeConn (bool): Compatibility argument; currently not used.
+
+    Returns:
+        list: UIDs read from the matching tools.
+    '''
     uids = []
 
     tools = getToolsFromStateUIDs(comp, stateUID)
@@ -372,7 +547,16 @@ def getUIDsFromStateUIDs(comp, stateUID:str, includeConn:bool=True) -> list:
     return uids
 
 
-def getMediaIDsForType(comp, listType:str) -> list[str]:                    #   TODO
+def getMediaIDsForType(comp: Any, listType:str) -> list[str]:                    #   TODO
+    '''Collect distinct media identifiers for a Prism tool category.
+
+    Args:
+        comp: Fusion composition to search.
+        listType (str): Stored Prism list type to match.
+
+    Returns:
+        list or None: Sorted media identifiers, or None on error.
+    '''
     mediaIDs = set()
 
     try:
@@ -392,14 +576,28 @@ def getMediaIDsForType(comp, listType:str) -> list[str]:                    #   
 
 #   Creates a group with given tools and returns the Group UID and new UIDs.
 @err_catcher(name=__name__)
-def groupTools(comp,
-               origin,
+def groupTools(comp: Any,
+               origin: Any,
                groupName:str,
-               toolList:list,
+               toolList:list[Any],
                outputTool:Tool = None,
                inputTool:Tool = None,
-               pos=None
+               pos: Any=None
                ) -> tuple[UUID, list[UUID]]:
+    '''Copy tools into a Fusion group and attempt to restore their connections.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        origin: Prism callback origin.
+        groupName (str): Name of the new group.
+        toolList (list): Tools to copy into the group.
+        outputTool: Optional tool exposed as the group's output.
+        inputTool: Optional tool exposed as the group's input.
+        pos: Optional FlowView position for the group.
+
+    Returns:
+        tuple, bool, or None: Group UID and tool UIDs on success, otherwise a failure value.
+    '''
     
     success = False
     toolUIDs = []
@@ -525,7 +723,20 @@ def groupTools(comp,
         return None
     
 
-def getAllTools(comp, selected:bool=False, cache:dict=None) -> list:
+##################################
+########   TOOL LOOKUP    ########
+
+def getAllTools(comp: Any, selected:bool=False, cache:dict[str, Any]=None) -> list[Any]:
+    '''Get composition tools or return the supplied cached tools.
+
+    Args:
+        comp: Fusion composition to search.
+        selected (bool): Request only selected tools when not using a cache.
+        cache: Optional dictionary or iterable of tools.
+
+    Returns:
+        list: Fusion tools from the composition or cache.
+    '''
     # Check if cache is provided and ensure it's a dictionary
     if cache is not None:
         if isinstance(cache, dict):
@@ -536,7 +747,19 @@ def getAllTools(comp, selected:bool=False, cache:dict=None) -> list:
     return list(comp.GetToolList(selected).values())
 
     
-def getAllPrismTools(comp, selected:bool=False, category:str=None, toolType:str=None, cache:dict=None) -> list:
+def getAllPrismTools(comp: Any, selected:bool=False, category:str=None, toolType:str=None, cache:dict[str, Any]=None) -> list[Any]:
+    '''Find tools with Prism UIDs, optionally filtering their category and type.
+
+    Args:
+        comp: Fusion composition to search.
+        selected (bool): Search selected tools only.
+        category (str or None): Stored Prism list type to match.
+        toolType (str or None): Fusion tool type to match.
+        cache: Optional collection of tools to search.
+
+    Returns:
+        list: Matching Fusion tools.
+    '''
     allTools = getAllTools(comp, selected=selected, cache=cache)
     prismTools = []
 
@@ -554,7 +777,17 @@ def getAllPrismTools(comp, selected:bool=False, category:str=None, toolType:str=
     return prismTools
 
 
-def getToolByUID(comp, toolUID:str, cache:dict=None) -> Tool:
+def getToolByUID(comp: Any, toolUID:str, cache:dict[str, Any]=None) -> Tool:
+    '''Find a Prism tool by its UID.
+
+    Args:
+        comp: Fusion composition to search.
+        toolUID (str): Prism UID to find.
+        cache: Optional collection of tools to search.
+
+    Returns:
+        The matching Fusion tool, or None if it cannot be found.
+    '''
     try:
         for tool in getAllPrismTools(comp, cache=cache):
             if toolUID == tool.GetData('Prism_UUID'):
@@ -567,7 +800,17 @@ def getToolByUID(comp, toolUID:str, cache:dict=None) -> Tool:
         return None
         
 
-def toolExists(comp, toolUID:str, cache:dict=None) -> bool:
+def toolExists(comp: Any, toolUID:str, cache:dict[str, Any]=None) -> bool:
+    '''Check whether the tool with a Prism UID exists in the tool collection.
+
+    Args:
+        comp: Fusion composition to search.
+        toolUID (str): Prism UID to find.
+        cache: Optional collection of tools to search.
+
+    Returns:
+        bool: True if the tool's Fusion unique ID is present.
+    '''
     searchTool = getToolByUID(comp, toolUID, cache=cache)
     if not searchTool:
         return False
@@ -580,17 +823,43 @@ def toolExists(comp, toolUID:str, cache:dict=None) -> bool:
 
 #   Return Tool's Name
 def getToolName(tool:Tool) -> str:
+    '''Get a Fusion tool's name.
+
+    Args:
+        tool: Fusion tool to inspect.
+
+    Returns:
+        str: The tool name.
+    '''
     return tool.Name
 
 
 #   Return Tool's Name
-def getToolNameByUID(comp, toolUID:str) -> str:
+def getToolNameByUID(comp: Any, toolUID:str) -> str:
+    '''Get the name of a Prism tool identified by UID.
+
+    Args:
+        comp: Fusion composition to search.
+        toolUID (str): Prism UID to find.
+
+    Returns:
+        str: The matching tool's name.
+    '''
     tool = getToolByUID(comp, toolUID)
     return getToolName(tool)
 
 
 #   Returns tool that matches name
-def getToolByName(comp, toolName:str) -> Tool:
+def getToolByName(comp: Any, toolName:str) -> Tool:
+    '''Find a Prism-tagged tool by its Fusion name.
+
+    Args:
+        comp: Fusion composition to search.
+        toolName (str): Tool name to match.
+
+    Returns:
+        The matching tool, or None if it cannot be found.
+    '''
     try:
         for tool in getAllPrismTools(comp):
             if tool.Name == toolName:
@@ -605,6 +874,14 @@ def getToolByName(comp, toolName:str) -> Tool:
 
 #   Returns type of tool
 def getToolType(tool:Tool) -> str:
+    '''Get a Fusion tool's registered type.
+
+    Args:
+        tool: Fusion tool to inspect.
+
+    Returns:
+        str or None: The registered type, or None on error.
+    '''
     try:
         return tool.GetAttrs("TOOLS_RegID")
     except:
@@ -613,7 +890,16 @@ def getToolType(tool:Tool) -> str:
 
 
 #   Returns all tools of specified type
-def getAllToolsByType(comp, toolType:str) -> list[Tool]:
+def getAllToolsByType(comp: Any, toolType:str) -> list[Tool]:
+    '''Find Prism-tagged tools of a particular Fusion type.
+
+    Args:
+        comp: Fusion composition to search.
+        toolType (str): Registered Fusion tool type.
+
+    Returns:
+        list or None: Matching tools, or None on error.
+    '''
     try:
         toolList = []
         for tool in getAllPrismTools(comp):
@@ -627,7 +913,16 @@ def getAllToolsByType(comp, toolType:str) -> list[Tool]:
 
 
 #   Return list of Tool UIDs for a given State UID
-def getToolsFromStateUIDs(comp, stateUID:str) -> list:
+def getToolsFromStateUIDs(comp: Any, stateUID:str) -> list[Any]:
+    '''Find Prism tools associated with a state UID.
+
+    Args:
+        comp: Fusion composition to search.
+        stateUID (str): UID of the Prism state.
+
+    Returns:
+        list: Matching tools, or an empty list on error.
+    '''
     toolList = []
 
     try:
@@ -644,7 +939,16 @@ def getToolsFromStateUIDs(comp, stateUID:str) -> list:
 
 
 #   Returns tools selected in Comp with optional Tool Type
-def getSelectedTools(comp, toolType:str=None) -> list[Tool]:
+def getSelectedTools(comp: Any, toolType:str=None) -> list[Tool]:
+    '''Get selected composition tools, optionally filtered by type.
+
+    Args:
+        comp: Fusion composition to search.
+        toolType (str or None): Registered Fusion type to match.
+
+    Returns:
+        list or None: Selected tools, or None on error.
+    '''
     try:
         toolList = []
         for tool in getAllTools(comp, selected=True):
@@ -662,7 +966,18 @@ def getSelectedTools(comp, toolType:str=None) -> list[Tool]:
 
 
 #   Gets the database record for a given importData dict
-def getUIDsFromImportData(comp, importData:dict, category:str=None, toolType:str=None) -> dict:
+def getUIDsFromImportData(comp: Any, importData:dict[str, Any], category:str=None, toolType:str=None) -> dict[str, Any]:
+    '''Find Prism tool UIDs matching available media context fields.
+
+    Args:
+        comp: Fusion composition to search.
+        importData (dict): Media context, updated with ``mediaId`` if absent.
+        category (str or None): Prism list type to match.
+        toolType (str or None): Fusion tool type to match.
+
+    Returns:
+        list: Matching tool UIDs, or an empty list if no match is found.
+    '''
     #   Make copy and re-assign MediaID
     importData_copy = importData
     if "mediaId" not in importData_copy:
@@ -709,7 +1024,15 @@ def getUIDsFromImportData(comp, importData:dict, category:str=None, toolType:str
 
 
 #   Tries to find last tool in the flow
-def getLastTool(comp) -> Tool | None:
+def getLastTool(comp: Any) -> Tool | None:
+    '''Find the first composition tool without a connected output.
+
+    Args:
+        comp: Fusion composition to search.
+
+    Returns:
+        A Fusion tool, or None if no suitable tool is found.
+    '''
     try:
         for tool in comp.GetToolList(False).values():
             if not hasConnectedOutputs(tool):
@@ -720,7 +1043,16 @@ def getLastTool(comp) -> Tool | None:
         
 
 #   Returns the Connected Nodes for a given Node
-def getConnectedNodes(comp, tool) -> Union[list | None]:
+def getConnectedNodes(comp: Any, tool: Any) -> Union[list | None]:
+    '''Read connected tool UIDs from a tool's stored Prism data.
+
+    Args:
+        comp: Fusion composition supplied by the caller.
+        tool: Tool whose Prism data is inspected.
+
+    Returns:
+        list or None: Stored connection UIDs, or None on error.
+    '''
     try:
         toolData = getToolData(tool)
         if "connectedNodes" not in toolData:
@@ -745,21 +1077,50 @@ def getConnectedNodes(comp, tool) -> Union[list | None]:
         return None
 
 
-def isPassThrough(comp, toolUID:str=None, tool:str=None) -> bool:
+######################################
+########   TOOL CONNECTIONS   ########
+
+def isPassThrough(comp: Any, toolUID:str=None, tool:str=None) -> bool:
+    '''Read a tool's pass-through state.
+
+    Args:
+        comp: Fusion composition used to resolve the UID.
+        toolUID (str or None): Optional Prism UID of the tool.
+        tool: Fusion tool to use when no UID is supplied.
+
+    Returns:
+        bool or None: The pass-through state, or a falsy value without a tool.
+    '''
     if toolUID:
         tool = getToolByUID(comp, toolUID)
     return tool and tool.GetAttrs({"TOOLS_Name"})["TOOLB_PassThrough"]
 
 
 #	Sets the Fusion node's passthrough
-def setPassThrough(comp, toolUID:str=None, tool:str=None, passThrough=False):
+def setPassThrough(comp: Any, toolUID:str=None, tool:str=None, passThrough: bool=False):
+    '''Set a Fusion tool's pass-through state.
+
+    Args:
+        comp: Fusion composition used to resolve the UID.
+        toolUID (str or None): Optional Prism UID of the tool.
+        tool: Fusion tool to use when no UID is supplied.
+        passThrough (bool): Desired pass-through state.
+    '''
     if toolUID:
         tool = getToolByUID(comp, toolUID)
     tool.SetAttrs({"TOOLB_PassThrough": passThrough})
 
 
 #   Finds if tool has any outputs connected
-def hasConnectedOutputs(tool) -> bool:
+def hasConnectedOutputs(tool: Any) -> bool:
+    '''Check whether a tool has an output connected to another input.
+
+    Args:
+        tool: Fusion tool to inspect.
+
+    Returns:
+        bool: True if a connected output is found.
+    '''
     if not tool:
         return False
 
@@ -778,7 +1139,15 @@ def hasConnectedOutputs(tool) -> bool:
 
 
 #   Finds if tool has an input connected
-def hasConnectedInput(tool) -> bool:
+def hasConnectedInput(tool: Any) -> bool:
+    '''Check whether a tool's main input has a connected output.
+
+    Args:
+        tool: Fusion tool to inspect.
+
+    Returns:
+        bool: True if the input is connected.
+    '''
     if not tool:
         return False
 
@@ -796,18 +1165,36 @@ def hasConnectedInput(tool) -> bool:
 
 #   Connects two tools
 def connectTools(toolFrom:Tool, toolTo:Tool) -> bool:
+    '''Connect a source tool to the destination's first main input.
+
+    Args:
+        toolFrom: Source Fusion tool.
+        toolTo: Destination Fusion tool.
+
+    Returns:
+        bool: True if the connection call succeeds.
+    '''
     try:
         #   Connect MainOutput to 1st MainInput (works for most situations)
         toolTo.FindMainInput(1).ConnectTo(toolFrom)
         return True
     
-    except:
-        logger.warning(f"ERROR: Could not connect {toolFrom} into {toolTo}")
+    except Exception as e:
+        logger.warning(f"ERROR: Could not connect {toolFrom} into {toolTo}:\n{e}")
         return False
 
 
 #   Takes Fusion input and output objects and makes connection
 def connectInputToOutput(input:ToolOption, output:ToolOption) -> bool:
+    '''Connect a Fusion input socket to an output socket.
+
+    Args:
+        input: Destination input socket.
+        output: Source output socket.
+
+    Returns:
+        bool: True if the connection call succeeds.
+    '''
     try:
         #   Connects input socket object to output socket object
         input.ConnectTo(output)
@@ -819,7 +1206,15 @@ def connectInputToOutput(input:ToolOption, output:ToolOption) -> bool:
 
 
 #   Returns output socket object
-def getToolOutputSocket(tool) -> ToolOption:
+def getToolOutputSocket(tool: Any) -> ToolOption:
+    '''Find a Fusion tool's first main output socket.
+
+    Args:
+        tool: Fusion tool to inspect.
+
+    Returns:
+        The output socket, or None on error.
+    '''
     try:
         return tool.FindMainOutput(1)
     except:
@@ -828,7 +1223,15 @@ def getToolOutputSocket(tool) -> ToolOption:
     
 
 #   Returns list of input sockets that are connected to the tool's output
-def getInputsFromOutput(tool) -> list[ToolOption]:
+def getInputsFromOutput(tool: Any) -> list[ToolOption]:
+    '''Find input sockets connected to a tool's first main output.
+
+    Args:
+        tool: Fusion tool to inspect.
+
+    Returns:
+        list or None: Connected input sockets, or None on error.
+    '''
     try:
         #   Gets the Fusion table of inputs
         inputsDict = tool.FindMainOutput(1).GetConnectedInputs()
@@ -846,7 +1249,16 @@ def getInputsFromOutput(tool) -> list[ToolOption]:
 
 
 #   Returns matching input socket from Input name
-def getMatchingInputSocket(tool, inputName:str) -> ToolOption:
+def getMatchingInputSocket(tool: Any, inputName:str) -> ToolOption:
+    '''Find an input socket by its displayed name.
+
+    Args:
+        tool: Fusion tool whose inputs are searched.
+        inputName (str): Input name to match.
+
+    Returns:
+        The matching input socket, or None if it cannot be found.
+    '''
     try:
         #   Gets the Fusion table of inputs
         inputs = tool.GetInputList()
@@ -867,7 +1279,15 @@ def getMatchingInputSocket(tool, inputName:str) -> ToolOption:
 
 
 #   Finds if tool has an input connected
-def getToolBefore(tool) -> Tool:
+def getToolBefore(tool: Any) -> Tool:
+    '''Get the output connected to a tool's first main input.
+
+    Args:
+        tool: Fusion tool to inspect.
+
+    Returns:
+        The connected output socket, or None on error.
+    '''
     try:
         return tool.FindMainInput(1).GetConnectedOutput()
     except:
@@ -876,7 +1296,19 @@ def getToolBefore(tool) -> Tool:
 
 
 #	Sets up the name based on avail data
-def makeLdrName(importItem:dict, importData:dict) -> str:
+##################################
+########   TOOL NAMES     ########
+
+def makeLdrName(importItem:dict[str, Any], importData:dict[str, Any]) -> str:
+    '''Build a Loader name from entity, media, channel, and version data.
+
+    Args:
+        importItem (dict): Media identifier, AOV, channel, and version data.
+        importData (dict): Entity type and asset or shot context.
+
+    Returns:
+        str or None: The Loader name, or None on error.
+    '''
     try:
         #   Use Asset name or Seq/Shot Name as prefix
         if importData["itemType"] == "asset":
@@ -910,7 +1342,15 @@ def makeLdrName(importItem:dict, importData:dict) -> str:
     
 
 #	Sets up the name based on avail data
-def makeWirelessName(importData:dict) -> str:
+def makeWirelessName(importData:dict[str, Any]) -> str:
+    '''Build a Wireless tool name from media, AOV, and channel data.
+
+    Args:
+        importData (dict): Prism media or stored tool data.
+
+    Returns:
+        str or None: The Wireless base name, or None on error.
+    '''
     try:
         wirelessName = (importData.get('identifier')
                         or importData.get("mediaId")
@@ -972,7 +1412,19 @@ def makeWirelessName(importData:dict) -> str:
 
 #   Returns Position of Tool
 # 
-def getToolPosition(comp, tool:Tool) -> Tuple[float, float]:
+##################################
+########   FLOWVIEW       ########
+
+def getToolPosition(comp: Any, tool:Tool) -> Tuple[float, float]:
+    '''Get a tool's position in the composition FlowView.
+
+    Args:
+        comp: Fusion composition containing the tool.
+        tool: Tool to inspect.
+
+    Returns:
+        list or tuple: X and Y coordinates, or (0, 0) on error.
+    '''
     flow = comp.CurrentFrame.FlowView
     try:
         return list(flow.GetPosTable(tool).values())
@@ -983,7 +1435,15 @@ def getToolPosition(comp, tool:Tool) -> Tuple[float, float]:
 
 #   Set Tool Position in Comp
 # 
-def setToolPosition(flow, tool:Tool, xPos:float, yPos:float):
+def setToolPosition(flow: Any, tool:Tool, xPos:float, yPos:float):
+    '''Set a Fusion tool's FlowView position.
+
+    Args:
+        flow: Fusion FlowView.
+        tool: Tool to move.
+        xPos (float): X coordinate.
+        yPos (float): Y coordinate.
+    '''
     try:
         flow.SetPos(tool, xPos, yPos)
 
@@ -993,7 +1453,16 @@ def setToolPosition(flow, tool:Tool, xPos:float, yPos:float):
 
 #   Sets Tool Position Relative to Another Tool
 # 
-def setToolPosRelative(comp, tool, refTool, x_offset:float=1, y_offset:float=0):
+def setToolPosRelative(comp: Any, tool: Any, refTool: Any, x_offset:float=1, y_offset:float=0):
+    '''Position a tool relative to another tool.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        tool: Tool to move.
+        refTool: Reference tool.
+        x_offset (float): Horizontal offset from the reference.
+        y_offset (float): Vertical offset from the reference.
+    '''
     try:
         flow = comp.CurrentFrame.FlowView
 
@@ -1008,7 +1477,16 @@ def setToolPosRelative(comp, tool, refTool, x_offset:float=1, y_offset:float=0):
 
 #   Set Tool Position Depending on Type
 
-def setToolToLeft(comp, tool, refNode=None, x_offset:float=0, y_offset:float=1):
+def setToolToLeft(comp: Any, tool: Any, refNode: Any=None, x_offset:float=0, y_offset:float=1):
+    '''Place a tool below a Prism Loader, left of another tool, or at the origin.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        tool: Tool to move.
+        refNode: Optional reference tool.
+        x_offset (float): Compatibility argument; currently not used.
+        y_offset (float): Compatibility argument; currently not used.
+    '''
     try:
         if refNode:
             #   Checks if it is a Loader from Prism
@@ -1029,7 +1507,19 @@ def setToolToLeft(comp, tool, refNode=None, x_offset:float=0, y_offset:float=1):
 
 #   Checks if Tool is within a Threshold Distance of Another Tool OR Position
 
-def isToolNearTool(comp, tool, refTool:Tool=None, refPos:Tuple[float, float]=None, thresh:float=3) -> bool:
+def isToolNearTool(comp: Any, tool: Any, refTool:Tool=None, refPos:Tuple[float, float]=None, thresh:float=3) -> bool:
+    '''Check whether a tool is within an X and Y distance of a reference.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        tool: Tool to inspect.
+        refTool: Optional reference tool.
+        refPos: Reference position used when no tool is supplied.
+        thresh (float): Maximum distance on each axis.
+
+    Returns:
+        bool: True when near the reference or when the check cannot be completed.
+    '''
     flow = comp.CurrentFrame.FlowView
 
     try:
@@ -1060,7 +1550,14 @@ def isToolNearTool(comp, tool, refTool:Tool=None, refPos:Tuple[float, float]=Non
 
 
 
-def matchToolPos(comp, nodeTomove:Tool_, nodeInPos:Tool_):
+def matchToolPos(comp: Any, nodeTomove:Tool_, nodeInPos:Tool_):
+    '''Move a tool to another tool's FlowView position.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        nodeTomove: Tool to move.
+        nodeInPos: Reference tool.
+    '''
     flow = comp.CurrentFrame.FlowView
     x,y = getToolPosition(comp, nodeInPos)
     setToolPosition(flow, nodeTomove, x, y)
@@ -1069,6 +1566,14 @@ def matchToolPos(comp, nodeTomove:Tool_, nodeInPos:Tool_):
 #   Get last click on comp view.
 
 def findLastClickPosition(comp:Composition_) -> list[float, float]:
+    '''Determine the last FlowView click position using a temporary tool.
+
+    Args:
+        comp: Fusion composition to inspect.
+
+    Returns:
+        tuple: X and Y coordinates, or (0, 0) on error.
+    '''
     try:
         flow:FlowView_ = comp.CurrentFrame.FlowView
         # Store selection
@@ -1094,12 +1599,28 @@ def findLastClickPosition(comp:Composition_) -> list[float, float]:
 
 
 
-def selectToolList(flow:FlowView_, tools:list[Tool_]) -> None:
+def selectToolList(flow:FlowView_, tools:list[Tool_]):
+    '''Select each supplied tool in a Fusion FlowView.
+
+    Args:
+        flow: Fusion FlowView.
+        tools (list): Tools to select.
+    '''
     for t in tools:
         flow.Select(t)
 
 
-def posRelativeToTool(comp, tool, xoffset:float=3) -> bool:
+def posRelativeToTool(comp: Any, tool: Any, xoffset:float=3) -> bool:
+    '''Position and try to connect a tool relative to the active selection.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        tool: Tool to position.
+        xoffset (float): Horizontal distance from the active tool.
+
+    Returns:
+        bool: True when the tool was positioned relative to a selection.
+    '''
     flow = comp.CurrentFrame.FlowView
     #check if there is selection
     if len(comp.GetToolList(True).values()) > 0:
@@ -1123,7 +1644,18 @@ def posRelativeToTool(comp, tool, xoffset:float=3) -> bool:
 
 # Arranges nodes in a vertical stack
 
-def stackToolsByList(comp, toolList: list[Tool], xoffset:float=0, yoffset:float=1):
+def stackToolsByList(comp: Any, toolList: list[Tool], xoffset:float=0, yoffset:float=1) -> tuple[Any, ...]:
+    '''Arrange tools relative to the first tool and calculate their center.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        toolList (list): Tools to arrange.
+        xoffset (float): Horizontal offset for tools after the first.
+        yoffset (float): Vertical step between tools.
+
+    Returns:
+        tuple or None: Average X and Y coordinates, or None for an empty list.
+    '''
     flow = comp.CurrentFrame.FlowView
 
     # Ensure there is at least one tool to stack
@@ -1165,7 +1697,15 @@ def stackToolsByList(comp, toolList: list[Tool], xoffset:float=0, yoffset:float=
 
 #	Arranges nodes in a vertcal stack
 
-def stackToolsByType(comp, nodetostack:Tool, yoffset:float=3, tooltype:str="Saver"):
+def stackToolsByType(comp: Any, nodetostack:Tool, yoffset:float=3, tooltype:str="Saver"):
+    '''Position a tool below the lowest tool of a specified type.
+
+    Args:
+        comp: Fusion composition containing the tools.
+        nodetostack: Tool to move.
+        yoffset (float): Vertical offset below the reference.
+        tooltype (str): Fusion tool type to use as a reference.
+    '''
     flow = comp.CurrentFrame.FlowView
 
     origx, origy = flow.GetPosTable(nodetostack).values()
@@ -1200,7 +1740,16 @@ def stackToolsByType(comp, nodetostack:Tool, yoffset:float=3, tooltype:str="Save
         flow.SetPos(nodetostack, origx, thresh_y_position + yoffset)
 
 
-def findLeftmostLowerTool(comp, threshold:float=0.5) -> Tool:
+def findLeftmostLowerTool(comp: Any, threshold:float=0.5) -> Tool:
+    '''Find a leftmost tool, preferring the lowest tool when horizontally close.
+
+    Args:
+        comp: Fusion composition to search.
+        threshold (float): Maximum horizontal distance for the lower preference.
+
+    Returns:
+        A Fusion tool, or None if no suitable tool is found.
+    '''
     flow = comp.CurrentFrame.FlowView
 
     try:
@@ -1219,7 +1768,17 @@ def findLeftmostLowerTool(comp, threshold:float=0.5) -> Tool:
         logger.warning("ERROR: Failed to find leftmost lower node")
         return None
     
-def findLeftmostUpperTool(comp, threshold: float = 0.5, toolType:str = None) -> Tool:
+def findLeftmostUpperTool(comp: Any, threshold: float = 0.5, toolType:str = None) -> Tool:
+    '''Find a leftmost tool, preferring the uppermost when horizontally close.
+
+    Args:
+        comp: Fusion composition to search.
+        threshold (float): Maximum horizontal distance for the upper preference.
+        toolType (str or None): Optional Fusion tool type filter.
+
+    Returns:
+        A Fusion tool, or None if no suitable tool is found.
+    '''
     flow = comp.CurrentFrame.FlowView
 
     try:
@@ -1247,6 +1806,15 @@ def findLeftmostUpperTool(comp, threshold: float = 0.5, toolType:str = None) -> 
 
 
 def getRefPosition(comp:Composition_, flow:FlowView_) -> tuple[float,float]:
+    '''Get the active tool's position or the last FlowView click position.
+
+    Args:
+        comp: Fusion composition to inspect.
+        flow: The composition's FlowView.
+
+    Returns:
+        tuple: Reference X and Y coordinates.
+    '''
     #try to get an active tool to set a ref position
     activetool:Tool_ = None
     try:
@@ -1261,7 +1829,19 @@ def getRefPosition(comp:Composition_, flow:FlowView_) -> tuple[float,float]:
     return atx, aty
 
 
-def getEXRLayers(comp: Composition_, filepath: str) -> list:
+##################################
+########   EXR CHANNELS   ########
+
+def getEXRLayers(comp: Composition_, filepath: str) -> list[Any]:
+    '''Read EXR layer names using a temporary Fusion Loader.
+
+    Args:
+        comp: Fusion composition used to create the temporary Loader.
+        filepath (str): EXR file path.
+
+    Returns:
+        list: Sorted layer names, or an empty list for invalid input or errors.
+    '''
     if not filepath or not filepath.lower().endswith(".exr"):
         return []
 
@@ -1302,7 +1882,15 @@ def getEXRLayers(comp: Composition_, filepath: str) -> list:
     return sorted(layers)
 
 
-def getLoaderChannels(tool) -> list[str]:
+def getLoaderChannels(tool: Any) -> list[str]:
+    '''Get the nonstandard EXR channel names exposed by a Loader.
+
+    Args:
+        tool: Fusion Loader with an OpenEXR clip.
+
+    Returns:
+        list[str]: Sorted channel names excluding common RGBA names.
+    '''
     # Get all loader channels and filter out the ones to skip
     skip = {			
         "SomethingThatWontMatchHopefully".lower(),
@@ -1328,7 +1916,15 @@ def getLoaderChannels(tool) -> list[str]:
     return sortedChannels
 
 
-def getChannelData(loaderChannels:list) -> dict:
+def getChannelData(loaderChannels:list[Any]) -> dict[str, Any]:
+    '''Group dotted channel names by their prefix.
+
+    Args:
+        loaderChannels (list): Channel names returned by a Loader.
+
+    Returns:
+        dict or None: Prefixes mapped to channel names, or None on error.
+    '''
     try:
         channelData = {}
 
@@ -1354,7 +1950,16 @@ def getChannelData(loaderChannels:list) -> dict:
 ###### VIEW FOCUS ######
 
 # 
-def calcNewPosition(toolX, toolY):
+def calcNewPosition(toolX: int, toolY: int) -> tuple[Any, ...]:
+    '''Convert a tool position to the bookmark offset used for focusing.
+
+    Args:
+        toolX: Tool X coordinate.
+        toolY: Tool Y coordinate.
+
+    Returns:
+        tuple: Horizontal and vertical bookmark offsets.
+    '''
     deltax = toolX - (-0.5)
     deltay = toolY - (-0.5)
     # the ratio is the ammount the viewer moves to center the node for each 0.5 units
@@ -1364,7 +1969,14 @@ def calcNewPosition(toolX, toolY):
     return xscaled_delta, yscaled_delta
 
 # 
-def focusOnTool(comp:Composition_, tool:Tool_, scalefactor = 0.5):
+def focusOnTool(comp:Composition_, tool:Tool_, scalefactor: float = 0.5):
+    '''Center the FlowView on a tool using a temporary bookmark.
+
+    Args:
+        comp: Fusion composition containing the tool.
+        tool: Tool to focus.
+        scalefactor (float): FlowView bookmark scale.
+    '''
     flow:FlowView_ = comp.CurrentFrame.FlowView
 
     # tool = comp.Background1
@@ -1404,7 +2016,15 @@ def focusOnTool(comp:Composition_, tool:Tool_, scalefactor = 0.5):
 ###        STATE DATA        ###
 
 
-def setDefaultState(comp):
+def setDefaultState(comp: Any) -> Any:
+    '''Write and return Prism's default empty state data for a composition.
+
+    Args:
+        comp: Fusion composition receiving the data.
+
+    Returns:
+        str: Default serialized state data including its separator.
+    '''
     defaultState = """{
     "states": [
         {
@@ -1425,24 +2045,46 @@ def setDefaultState(comp):
 
 
 
-def sm_saveStates(comp, buf:str):
+def sm_saveStates(comp: Any, buf:str):
+    '''Save serialized Prism states on a composition.
+
+    Args:
+        comp: Fusion composition receiving the data.
+        buf (str): Serialized state data.
+    '''
     try:
-        comp.SetData("prismStates", buf + "_..._")
+        prismdata = comp.GetData("prismStates")
+        importPaths = prismdata.partition("_..._")[2] if prismdata else ""
+        comp.SetData("prismStates", buf + "_..._" + importPaths)
         logger.debug("Saved the state data to the comp.")
     except:
         logger.warning(f"ERROR: Unable to save State Data to comp: {comp}")
 
 
-def sm_saveImports(comp, importPaths: str):
+def sm_saveImports(comp: Any, importPaths: str):
+    '''Replace serialized import paths in the composition's Prism state data.
+
+    Args:
+        comp: Fusion composition receiving the data.
+        importPaths (str): Serialized import paths.
+    '''
     prismdata = comp.GetData("prismStates")
     if not prismdata:
         prismdata = setDefaultState(comp)
 
-    prismdata += importPaths.replace("\\\\", "\\")
+    prismdata = prismdata.partition("_..._")[0] + "_..._" + importPaths.replace("\\\\", "\\")
     comp.SetData("prismStates", prismdata)
 
 
-def sm_readStates(comp) -> str:
+def sm_readStates(comp: Any) -> str:
+    '''Read serialized Prism states, initializing empty state data if needed.
+
+    Args:
+        comp: Fusion composition containing the data.
+
+    Returns:
+        str: The state-data portion before the import-path separator.
+    '''
     try:
         prismdata = comp.GetData("prismStates")
         if not prismdata:
@@ -1458,13 +2100,26 @@ def sm_readStates(comp) -> str:
 
 
 #	Gets called from SM to remove all States
-def sm_deleteStates(comp):
+def sm_deleteStates(comp: Any):
+    '''Replace composition state data with Prism's empty default.
+
+    Args:
+        comp: Fusion composition to update.
+    '''
     #	Sets the states datablock to empty default state
     setDefaultState(comp)
 
 
 #   Called from Media Ingest and Dependencies
-def getImportPaths(comp):
+def getImportPaths(comp: Any) -> Any:
+    '''Read the serialized import paths stored after Prism's state separator.
+
+    Args:
+        comp: Fusion composition containing the data.
+
+    Returns:
+        str or bool: Serialized import paths, or False when unavailable.
+    '''
     prismdata = comp.GetData("prismStates")
     if not prismdata:
         return False
@@ -1475,4 +2130,4 @@ def getImportPaths(comp):
 
     importData = parts[1]
 
-    return importData
+    return importData.strip() or False

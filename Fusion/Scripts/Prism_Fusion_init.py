@@ -47,13 +47,16 @@
 ###########################################################################
 
 
+from typing import TYPE_CHECKING
 
 from Prism_Fusion_Variables import Prism_Fusion_Variables
-from Prism_Fusion_externalAccess_Functions import (
-    Prism_Fusion_externalAccess_Functions,
-)
+from Prism_Fusion_externalAccess_Functions import Prism_Fusion_externalAccess_Functions
 from Prism_Fusion_Functions import Prism_Fusion_Functions
 from Prism_Fusion_Integration import Prism_Fusion_Integration
+
+
+if TYPE_CHECKING:
+    from PrismCore import PrismCore
 
 
 class Prism_Plugin_Fusion(
@@ -62,7 +65,14 @@ class Prism_Plugin_Fusion(
     Prism_Fusion_Functions,
     Prism_Fusion_Integration,
 ):
-    def __init__(self, core):
+    '''Combine Fusion's runtime callbacks, settings, and integration installer.
+
+    Args:
+    ------
+    - core (PrismCore): The Prism core that owns this plugin.
+    '''
+
+    def __init__(self, core: 'PrismCore'):
         Prism_Fusion_Variables.__init__(self, core, self)
         Prism_Fusion_externalAccess_Functions.__init__(self, core, self)
         Prism_Fusion_Functions.__init__(self, core, self)

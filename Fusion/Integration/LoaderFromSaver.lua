@@ -1,5 +1,5 @@
 -- Description: 
---         Create a Loaver from selected Saver node. Works with multiple selected selectedSavers.
+--         Create a Loader from each selected Saver and reconnect its outputs.
 -- License: MIT
 -- Author: Alex Bogomolov
 -- email: mail@abogomolov.com
@@ -9,6 +9,8 @@
 comp = fu:GetCurrentComp()
 selectedSavers = comp:GetToolList(true, 'Saver')
 
+-- Create a Loader for the path, place it below the Saver, and reconnect consumers.
+-- name: Clip path to load; tool: source Saver.
 function place_loader(name, tool)
     local flow = comp.CurrentFrame.FlowView
     x, y = flow:GetPos(tool)
@@ -27,6 +29,7 @@ function place_loader(name, tool)
 end
 
 
+-- Return whether the path has a recognized movie or audio extension.
 function pathIsMovieFormat(path)
     local extension = bmd.parseFilename(path).Extension:lower()
     if extension ~= nil then

@@ -92,7 +92,7 @@ Depending on the user selection in the DCC settings (see [**Interface**](Interfa
 If sorting is enabled, the plugin will try and position all Loaders added via the State Mananger to the left side of the Comp and stack them vertically in groups to keep the flow node-graph uncluttered.
 
 ### **Wireless:**
-If wireless is enabled, a set of Wireless tools are added to each Loader.  The Wireless_In is an Auto-domain tool that is directly connected to the Loader, and the Wireless_Out is a Wireless tool linked to the Wireless_In.  This set-up allows for an single extra Tool to be placed in between the Loader and the Wireless_In (such as a CST, OCIO, Scale, etc).  This extra tool will become part of that Loader's setup, and will be respected when auto-sorting the Loaders.  A user can then either manually move the Wireless_Out to be used in the Flow, or create linked copies of it.
+If wireless is enabled, a set of tools is added to each Loader. The Wireless_IN is an AutoDomain tool directly connected to the Loader. The Wireless_OUT is a bundled Custom Tool macro connected to the AutoDomain with its incoming connection hidden. This setup allows an extra tool between the Loader and Wireless_IN (such as a CST, OCIO, or Scale), which is respected when auto-sorting. The Wireless_OUT can be moved into the flow.
 
 ### **Disabled:**
 When disabled each selected AOV/Channel will still be imported with separate Loaders and configured, but the Loader's positioning will be the "native Fusion" way.  This means that the Loader will be positioned at the last-clicked position in the Node-graph and automatically connected to any selected Tools (if applicable).

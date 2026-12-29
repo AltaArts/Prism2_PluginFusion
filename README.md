@@ -20,8 +20,8 @@ https://prism-pipeline.com/
 - Farm Render submission through Deadline.
 - USD, FBX, and ABC object and scene importing.
 - USD and MaterialX material importing.
-- Tested with Fusion Studio versions 18 and 19.
-- Python 3.11 must installed and in the system path for Prism scripting to work with Fusion ([**see Installation**](Docs/Installation.md)).
+- Tested with Fusion Studio version 21.
+- Fusion requires a compatible Python 3 installation to run its scripts. Prism runs separately using its bundled Python ([**see Installation**](Docs/Installation.md)).
 - This integration does not work with Resolve Fusion, though it is planned for the future.
 - To aid is use, tooltips are provided throughout.
 

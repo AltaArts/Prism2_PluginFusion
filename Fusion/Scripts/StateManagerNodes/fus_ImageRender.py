@@ -51,7 +51,7 @@ import os
 import sys
 import time
 import platform
-import logging
+from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
 
 from qtpy.QtCore import *
 from qtpy.QtGui import *
@@ -62,27 +62,47 @@ from PrismUtils.Decorators import err_catcher
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple
 if TYPE_CHECKING:
-    pass
+    from PrismCore import PrismCore
+    from ProjectScripts.StateManager import StateManager
 else:
     Tool_ = Any
     Composition_ = Any
     FlowView_ = Any
 
-logger = logging.getLogger(__name__)
+
+from Prism_Fusion_Logger import getLogger
+logger = getLogger("IMAGE RENDER")
+
 
 scriptDir = os.path.dirname(os.path.dirname(__file__))
 STATE_ICON = os.path.join(scriptDir, "Icons", "Render.png")
 
 
 class ImageRenderClass(object):
+	'''Manage a Fusion image-render state and its render settings.
+
+	API:
+		setup initializes the state; executeState publishes the render.
+		getStateProps provides the data saved by the State Manager.
+	'''
+
 	className = "ImageRender"
 	listType = "Export"
 	stateCategories = {"Render": [{"label": className, "stateType": className}]}
 
 	@err_catcher(name=__name__)
-	def setup(self, state, core, stateManager, node=None, stateData=None):
+	def setup(self, state: Any, core: 'PrismCore', stateManager: 'StateManager', node: Any=None, stateData: Optional[dict[str, Any]]=None):
+		'''Initialize the render state, its UI, and any saved settings.
+
+		Args:
+			state: State Manager tree item.
+			core: Prism core instance.
+			stateManager: Owning State Manager.
+			node: Optional Fusion node supplied by Prism.
+			stateData (dict): Previously saved state settings, if present.
+		'''
+		logger.debug("Initializing image render state", restored=stateData is not None)
 		self.state = state
 		self.core = core
 		self.stateManager = stateManager
@@ -217,7 +237,12 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def loadData(self, data):
+	def loadData(self, data: Any):
+		'''Restore the render settings from saved state data.
+
+		Args:
+			data (dict): Saved state properties.
+		'''
 		try:
 			if "toolUID" in data:
 				self.stateUID = data["toolUID"]
@@ -326,6 +351,7 @@ class ImageRenderClass(object):
 
 	@err_catcher(name=__name__)
 	def onStateLoaded(self):
+		'''Synchronize the state check box with the Saver and finish loading.'''
 		comp = self.fuseFuncs.getCurrentComp()
 
 		if Fus.toolExists(comp, self.stateUID):
@@ -346,6 +372,7 @@ class ImageRenderClass(object):
 
 	@err_catcher(name=__name__)
 	def connectEvents(self):
+		'''Connect render controls to their handlers and state-saving callbacks.'''
 		self.e_name.textChanged.connect(self.nameChanged)
 		self.e_name.editingFinished.connect(self.stateManager.saveStatesToScene)
 		self.cb_context.activated.connect(self.onContextTypeChanged)
@@ -395,7 +422,16 @@ class ImageRenderClass(object):
 		# self.treeWidget.itemSelectionChanged.connect(self.onTreeItemSelectionChanged)
 
 	@err_catcher(name=__name__)
-	def generateUniqueName(self, base_name, names):
+	def generateUniqueName(self, base_name: str, names: str) -> Any:
+		'''Find an unused name and add it to the supplied set.
+
+		Args:
+			base_name (str): Name to make unique.
+			names: Set of existing names, updated with the result.
+
+		Returns:
+			str: Unique name, or the original name if generation fails.
+		'''
 		try:
 			unique_name = base_name
 			counter = 1
@@ -410,7 +446,12 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def setUniqueName(self, origName):
+	def setUniqueName(self, origName: str):
+		'''Choose a unique state name and apply its identifier.
+
+		Args:
+			origName (str): Starting name.
+		'''
 		name = origName
 		names = self.itemNames
 		uniqueName = self.generateUniqueName(name, names)
@@ -420,7 +461,12 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def showLastPathMenu(self, state=None):
+	def showLastPathMenu(self, state: Optional[dict[str, Any]]=None):
+		'''Show actions for the last rendered output path.
+
+		Args:
+			state: Optional value supplied by the UI signal.
+		'''
 		path = self.l_pathLast.text()
 		if path == "None":
 			return
@@ -446,14 +492,24 @@ class ImageRenderClass(object):
 		menu.exec_(QCursor.pos())
 
 	@err_catcher(name=__name__)
-	def openInMediaBrowser(self, path):
+	def openInMediaBrowser(self, path: str):
+		'''Open the render associated with a path in Prism's Media Browser.
+
+		Args:
+			path (str): Render output path.
+		'''
 		self.core.projectBrowser()
 		self.core.pb.showTab("Media")
 		data = self.core.paths.getRenderProductData(path)
 		self.core.pb.mediaBrowser.showRender(entity=data, identifier=data.get("identifier"), version=data.get("version"))
 
 	@err_catcher(name=__name__)
-	def selectContextClicked(self, state=None):
+	def selectContextClicked(self, state: Optional[dict[str, Any]]=None):
+		'''Open the entity selector for a custom render context.
+
+		Args:
+			state: Optional value supplied by the UI signal.
+		'''
 		self.dlg_entity = self.stateManager.entityDlg(self)
 		data = self.getCurrentContext()
 		self.dlg_entity.w_entities.navigate(data)
@@ -461,23 +517,39 @@ class ImageRenderClass(object):
 		self.dlg_entity.show()
 
 	@err_catcher(name=__name__)
-	def setCustomContext(self, context):
+	def setCustomContext(self, context: str):
+		'''Save a custom render context and refresh its display.
+
+		Args:
+			context: Selected entity context.
+		'''
 		self.customContext = context
 		self.refreshContext()
 		self.stateManager.saveStatesToScene()
 
 	@err_catcher(name=__name__)
-	def onContextTypeChanged(self, state):
+	def onContextTypeChanged(self, state: dict[str, Any]):
+		'''Refresh and save the selected context type.
+
+		Args:
+			state: Value supplied by the selector signal.
+		'''
 		self.refreshContext()
 		self.stateManager.saveStatesToScene()
 
 	@err_catcher(name=__name__)
-	def rangeTypeChanged(self, state):
+	def rangeTypeChanged(self, state: dict[str, Any]):
+		'''Refresh and save the selected frame range type.
+
+		Args:
+			state: Value supplied by the selector signal.
+		'''
 		self.updateUi()
 		self.stateManager.saveStatesToScene()
 
 	@err_catcher(name=__name__)
 	def startChanged(self):
+		'''Keep the end frame at or after the start frame and save the state.'''
 		if self.sp_rangeStart.value() > self.sp_rangeEnd.value():
 			self.sp_rangeEnd.setValue(self.sp_rangeStart.value())
 
@@ -485,13 +557,19 @@ class ImageRenderClass(object):
 
 	@err_catcher(name=__name__)
 	def endChanged(self):
+		'''Keep the start frame at or before the end frame and save the state.'''
 		if self.sp_rangeEnd.value() < self.sp_rangeStart.value():
 			self.sp_rangeStart.setValue(self.sp_rangeEnd.value())
 
 		self.stateManager.saveStatesToScene()
 
 	@err_catcher(name=__name__)
-	def frameExpressionChanged(self, text=None):
+	def frameExpressionChanged(self, text: Optional[str]=None):
+		'''Refresh the frame expression preview when its window exists.
+
+		Args:
+			text (str): Signal text; the editor is read directly.
+		'''
 		if not hasattr(self, "expressionWinLabel"):
 			return
 
@@ -508,7 +586,12 @@ class ImageRenderClass(object):
 		self.expressionWin.resize(1, 1)
 
 	@err_catcher(name=__name__)
-	def exprMoveEvent(self, event):
+	def exprMoveEvent(self, event: Any):
+		'''Show and position the frame preview while forwarding the mouse event.
+
+		Args:
+			event: Mouse move event from the expression editor.
+		'''
 		self.showExpressionWin(event)
 		if hasattr(self, "expressionWin") and self.expressionWin.isVisible():
 			self.expressionWin.move(
@@ -517,7 +600,12 @@ class ImageRenderClass(object):
 		self.le_frameExpression.origMoveEvent(event)
 
 	@err_catcher(name=__name__)
-	def showExpressionWin(self, event):
+	def showExpressionWin(self, event: Any):
+		'''Show a preview of the frames resolved from the expression editor.
+
+		Args:
+			event: Mouse event from the expression editor.
+		'''
 		if not hasattr(self, "expressionWin") or not self.expressionWin.isVisible():
 			if hasattr(self, "expressionWin"):
 				self.expressionWin.close()
@@ -556,18 +644,33 @@ class ImageRenderClass(object):
 			self.expressionWin.show()
 
 	@err_catcher(name=__name__)
-	def exprLeaveEvent(self, event):
+	def exprLeaveEvent(self, event: Any):
+		'''Close the frame preview when the pointer leaves the editor.
+
+		Args:
+			event: Leave event from the expression editor.
+		'''
 		if hasattr(self, "expressionWin") and self.expressionWin.isVisible():
 			self.expressionWin.close()
 
 	@err_catcher(name=__name__)
-	def exprFocusOutEvent(self, event):
+	def exprFocusOutEvent(self, event: Any):
+		'''Close the frame preview when the expression editor loses focus.
+
+		Args:
+			event: Focus event from the expression editor.
+		'''
 		if hasattr(self, "expressionWin") and self.expressionWin.isVisible():
 			self.expressionWin.close()
 
 
 	@err_catcher(name=__name__)
-	def nameChanged(self, text):
+	def nameChanged(self, text: str):
+		'''Resolve the name template, refresh Saver status, and save the state.
+
+		Args:
+			text (str): Signal text; the name editor is read directly.
+		'''
 		text = self.e_name.text()
 		context = {}
 		context["identifier"] = self.getTaskname() or "None"
@@ -612,10 +715,19 @@ class ImageRenderClass(object):
 
 	@err_catcher(name=__name__)
 	def getFormat(self):
+		'''Read the current format selector value.'''
 		self.cb_format.currentText()
 
 	@err_catcher(name=__name__)
-	def setFormat(self, fmt):
+	def setFormat(self, fmt: Any) -> bool:
+		'''Select and save a supported output format.
+
+		Args:
+			fmt: Format label to select.
+
+		Returns:
+			bool: True if the format was found and selected.
+		'''
 		try:
 			idx = self.cb_format.findText(fmt)
 			if idx != -1:
@@ -629,13 +741,22 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def getContextType(self):
+	def getContextType(self) -> Any:
+		'''Return the selected context type.'''
 		contextType = self.cb_context.currentText()
 		return contextType
 
 
 	@err_catcher(name=__name__)
-	def setContextType(self, contextType):
+	def setContextType(self, contextType: str) -> bool:
+		'''Select a context type and refresh its display.
+
+		Args:
+			contextType (str): Context type to select.
+
+		Returns:
+			bool: True if the requested type was found.
+		'''
 		idx = self.cb_context.findText(contextType)
 		if idx != -1:
 			self.cb_context.setCurrentIndex(idx)
@@ -646,23 +767,31 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def getTaskname(self):
+	def getTaskname(self) -> Any:
+		'''Return the current render identifier.'''
 		taskName = self.l_taskName.text()
 		return taskName
 
 	@err_catcher(name=__name__)
-	def setTaskname(self, taskname):
+	def setTaskname(self, taskname: str):
+		'''Set the identifier and refresh the warning and render UI.
+
+		Args:
+			taskname (str): Render identifier.
+		'''
 		self.l_taskName.setText(taskname)
 		self.setTaskWarn(not bool(taskname))
 		self.updateUi()
 
 	@err_catcher(name=__name__)
-	def getSortKey(self):
+	def getSortKey(self) -> Any:
+		'''Return the render identifier as the state sort key.'''
 		return self.getTaskname()
 
 	
 	@err_catcher(name=__name__)
 	def changeTask(self):
+		'''Prompt for an identifier and validate its Fusion Saver name.'''
 		from PrismUtils import PrismWidgets
 		#	Sets up popup window
 		self.nameWin = PrismWidgets.CreateItem(
@@ -712,7 +841,12 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def changeTaskAuto(self, identifier):
+	def changeTaskAuto(self, identifier: Any):
+		'''Set an identifier, refresh the name, and save the state.
+
+		Args:
+			identifier: Identifier supplied by Prism.
+		'''
 		self.setTaskname(identifier)
 		self.nameChanged(identifier)
 		self.stateManager.saveStatesToScene()
@@ -732,6 +866,7 @@ class ImageRenderClass(object):
 	#	Checks if Comp is in Prism's project
 	@err_catcher(name=__name__)
 	def on_b_setRendernode_clicked(self):
+		'''Check the scene path and create or update the Saver when allowed.'''
 		pcore = self.core
 		curfile = pcore.getCurrentFileName()
 		filepath = curfile.replace("\\", "/")
@@ -746,7 +881,13 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def getItemNamesRecursive(self, item, itemNames):
+	def getItemNamesRecursive(self, item: Any, itemNames: str):
+		'''Collect an export tree item's name and its descendants' names.
+
+		Args:
+			item: Tree item to traverse.
+			itemNames: Set receiving the item names.
+		'''
 		# Add the name of the current item
 		name = item.text(0)
 		itemNames.add(name)
@@ -757,7 +898,8 @@ class ImageRenderClass(object):
 			self.getItemNamesRecursive(child_item, itemNames)
 
 	@err_catcher(name=__name__)
-	def getItemNames(self):
+	def getItemNames(self) -> Any:
+		'''Return export tree item names, or None if they cannot be collected.'''
 		itemNames = set()
 
 		try:
@@ -773,7 +915,12 @@ class ImageRenderClass(object):
 			return None
 
 	@err_catcher(name=__name__)
-	def setTreeItemColor(self, status=None):
+	def setTreeItemColor(self, status: Any=None):
+		'''Color the state tree item according to output-only mode.
+
+		Args:
+			status: Optional status supplied by the caller.
+		'''
 		if self.chb_outOnly.isChecked():
 			background_color = QColor("#007ACC")
 			# print(widgetItem.data(0, 1))
@@ -785,7 +932,12 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def outOnlyChanged(self, checked):
+	def outOnlyChanged(self, checked: bool):
+		'''Update output-only colors and save the state.
+
+		Args:
+			checked (bool): Whether output-only mode is enabled.
+		'''
 		if checked:
 			self.f_setOutputOnly.setStyleSheet("background-color: #007ACC;")
 		else:
@@ -795,7 +947,13 @@ class ImageRenderClass(object):
 		self.stateManager.saveStatesToScene()
 
 	@err_catcher(name=__name__)
-	def sm_handle_item_changed(self, item, column):
+	def sm_handle_item_changed(self, item: Any, column: Any):
+		'''Synchronize the Saver passthrough when this state is checked.
+
+		Args:
+			item: Changed state tree item.
+			column: Changed tree column.
+		'''
 		# print("ch")
 		if(item.ui.className == "ImageRender"):
 			if item.text(column) == self.state.text(column):
@@ -805,7 +963,12 @@ class ImageRenderClass(object):
 					self.sm_ToggleNodeChanged(True)
 
 	@err_catcher(name=__name__)
-	def sm_ToggleNodeChanged(self, disabled)->None:
+	def sm_ToggleNodeChanged(self, disabled: bool)->None:
+		'''Set the Saver passthrough state, creating the Saver if necessary.
+
+		Args:
+			disabled (bool): Whether to put the Saver in passthrough mode.
+		'''
 		comp = self.fuseFuncs.getCurrentComp()
 
 		try:
@@ -823,7 +986,8 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def getRendernodeName(self):
+	def getRendernodeName(self) -> Any:
+		'''Return the legal Saver name derived from the identifier, if available.'''
 		try:
 			identifier = self.getTaskname()
 
@@ -842,7 +1006,12 @@ class ImageRenderClass(object):
 
 	#	Adds and configures RenderNode
 	@err_catcher(name=__name__)
-	def setRendernode(self, create=False):
+	def setRendernode(self, create: bool=False):
+		'''Update the Saver or create it when requested, then refresh the UI.
+
+		Args:
+			create (bool): Create a Saver if one does not already exist.
+		'''
 		comp = self.fuseFuncs.getCurrentComp()
 		toolName = self.getRendernodeName()
 		toolUID = self.stateUID
@@ -894,7 +1063,12 @@ class ImageRenderClass(object):
 
 	#	Checks the Saver's data and colors the button
 	@err_catcher(name=__name__)
-	def statusColorNodeButton(self):
+	def statusColorNodeButton(self) -> Any:
+		'''Color the Saver button according to its existence and name.
+
+		Returns:
+			True when the Saver matches; otherwise an error message.
+		'''
 		comp = self.fuseFuncs.getCurrentComp()
 
 		try:
@@ -929,7 +1103,14 @@ class ImageRenderClass(object):
 
 	#	Sets image format and output path
 	@err_catcher(name=__name__)
-	def configureRenderNode(self, toolName, useVersion="next", stateUI=None):
+	def configureRenderNode(self, toolName: str, useVersion: str="next", stateUI: dict[str, Any]=None):
+		'''Configure the Saver's output path, version, and format.
+
+		Args:
+			toolName (str): Saver name.
+			useVersion (str): Version to use, or "next".
+			stateUI: State supplying the render settings; defaults to this state.
+		'''
 		comp = self.fuseFuncs.getCurrentComp()
 
 		if stateUI is None:
@@ -965,12 +1146,21 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def getRangeType(self):
+	def getRangeType(self) -> Any:
+		'''Return the selected frame range type.'''
 		return self.cb_rangeType.currentText()
 
 
 	@err_catcher(name=__name__)
-	def setRangeType(self, rangeType):
+	def setRangeType(self, rangeType: str) -> bool:
+		'''Select a range type and refresh its controls.
+
+		Args:
+			rangeType (str): Range type to select.
+
+		Returns:
+			bool: True if the requested type was found.
+		'''
 		idx = self.cb_rangeType.findText(rangeType)
 		if idx != -1:
 			self.cb_rangeType.setCurrentIndex(idx)
@@ -981,11 +1171,20 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def getMasterVersion(self):
+	def getMasterVersion(self) -> Any:
+		'''Return the selected master version action.'''
 		return self.cb_master.currentText()
 
 	@err_catcher(name=__name__)
-	def setMasterVersion(self, master):
+	def setMasterVersion(self, master: Any) -> bool:
+		'''Select and save a master version action.
+
+		Args:
+			master: Action label to select.
+
+		Returns:
+			bool: True if the requested action was found.
+		'''
 		idx = self.cb_master.findText(master)
 		if idx != -1:
 			self.cb_master.setCurrentIndex(idx)
@@ -995,11 +1194,20 @@ class ImageRenderClass(object):
 		return False
 
 	@err_catcher(name=__name__)
-	def getLocation(self):
+	def getLocation(self) -> Any:
+		'''Return the selected output location.'''
 		return self.cb_outPath.currentText()
 
 	@err_catcher(name=__name__)
-	def setLocation(self, location):
+	def setLocation(self, location: Any) -> bool:
+		'''Select and save an output location.
+
+		Args:
+			location: Location label to select.
+
+		Returns:
+			bool: True if the requested location was found.
+		'''
 		idx = self.cb_outPath.findText(location)
 		if idx != -1:
 			self.cb_outPath.setCurrentIndex(idx)
@@ -1009,7 +1217,12 @@ class ImageRenderClass(object):
 		return False
 
 	@err_catcher(name=__name__)
-	def updateUi(self):
+	def updateUi(self) -> bool:
+		'''Refresh the context, frame range, scaling, and state name controls.
+
+		Returns:
+			bool: True after the UI has been refreshed.
+		'''
 		self.w_context.setHidden(not self.allowCustomContext)
 		self.refreshContext()
 
@@ -1026,12 +1239,14 @@ class ImageRenderClass(object):
 
 	@err_catcher(name=__name__)
 	def refreshContext(self):
+		'''Update the context label from the current render context.'''
 		context = self.getCurrentContext()
 		contextStr = self.getContextStrFromEntity(context)
 		self.l_context.setText(contextStr)
 
 	@err_catcher(name=__name__)
-	def getCurrentContext(self):
+	def getCurrentContext(self) -> Any:
+		'''Return the custom or scene context without user-specific fields.'''
 		context = None
 		if self.allowCustomContext:
 			ctype = self.getContextType()
@@ -1052,6 +1267,7 @@ class ImageRenderClass(object):
 
 	@err_catcher(name=__name__)
 	def refreshSubmitUi(self):
+		'''Show farm submission settings when enabled and refresh the plugin UI.'''
 		if not self.gb_submit.isHidden():
 			if not self.gb_submit.isCheckable():
 				return
@@ -1065,6 +1281,7 @@ class ImageRenderClass(object):
 
 	@err_catcher(name=__name__)
 	def updateRange(self):
+		'''Update the frame range controls and their displayed values.'''
 		rangeType = self.cb_rangeType.currentText()
 		isCustom = rangeType == "Custom"
 		isExp = rangeType == "Expression"
@@ -1084,7 +1301,15 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def getFrameRange(self, rangeType):
+	def getFrameRange(self, rangeType: str) -> Any:
+		'''Resolve the requested frame range or expression.
+
+		Args:
+			rangeType (str): Range type to resolve.
+
+		Returns:
+			A start/end pair, expression frame list, or None on failure.
+		'''
 		comp = self.fuseFuncs.getCurrentComp()
 
 		startFrame = None
@@ -1140,6 +1365,7 @@ class ImageRenderClass(object):
 
 	@err_catcher(name=__name__)
 	def openSlaves(self):
+		'''Open the farm worker assignment dialog and save an accepted selection.'''
 		if eval(os.getenv("PRISM_DEBUG", "False")):
 			try:
 				del sys.modules["SlaveAssignment"]
@@ -1180,16 +1406,24 @@ class ImageRenderClass(object):
 
 	@err_catcher(name=__name__)
 	def gpuPtChanged(self):
+		'''Update device selection availability after the GPU count changes.'''
 		self.w_dlGPUdevices.setEnabled(self.sp_dlGPUpt.value() == 0)
 		self.stateManager.saveStatesToScene()
 
 	@err_catcher(name=__name__)
 	def gpuDevicesChanged(self):
+		'''Update GPU count availability after the device list changes.'''
 		self.w_dlGPUpt.setEnabled(self.le_dlGPUdevices.text() == "")
 		self.stateManager.saveStatesToScene()
 
 	@err_catcher(name=__name__)
-	def showPasses(self):
+	def showPasses(self) -> bool:
+		'''Select available render passes and add them to the render state.
+
+		Returns:
+			bool or None: False if no passes are available or selection is
+				cancelled; otherwise None.
+		'''
 		steps = getattr(
 			self.fuseFuncs, "sm_render_getRenderPasses", lambda x: None
 		)(self)
@@ -1236,12 +1470,22 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def rjToggled(self, checked):
+	def rjToggled(self, checked: bool):
+		'''Refresh farm submission controls and save their enabled state.
+
+		Args:
+			checked (bool): State supplied by the submission control.
+		'''
 		self.refreshSubmitUi()
 		self.stateManager.saveStatesToScene()
 
 	@err_catcher(name=__name__)
-	def managerChanged(self, text=None):
+	def managerChanged(self, text: Optional[str]=None):
+		'''Notify the selected farm manager and save the state.
+
+		Args:
+			text (str): Signal value; the manager selector is read directly.
+		'''
 		plugin = self.core.plugins.getRenderfarmPlugin(self.cb_manager.currentText())
 		if plugin:
 			plugin.sm_render_managerChanged(self)
@@ -1249,7 +1493,15 @@ class ImageRenderClass(object):
 		self.stateManager.saveStatesToScene()
 
 	@err_catcher(name=__name__)
-	def getContextStrFromEntity(self, entity):
+	def getContextStrFromEntity(self, entity: int) -> Any:
+		'''Format an asset or shot context for display.
+
+		Args:
+			entity: Context data containing an entity type and name.
+
+		Returns:
+			str: Formatted context, or an empty string for unsupported data.
+		'''
 		if not entity:
 			return ""
 
@@ -1266,7 +1518,12 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def preExecuteState(self):
+	def preExecuteState(self) -> list[Any]:
+		'''Collect validation warnings before publishing the render state.
+
+		Returns:
+			list: State name and list of warnings.
+		'''
 		warnings = []
 
 		self.updateUi()
@@ -1297,7 +1554,17 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def getOutputName(self, useVersion="next", stateUI=None):
+	def getOutputName(self, useVersion: str="next", stateUI: dict[str, Any]=None) -> tuple[Any, ...]:
+		'''Generate the output file, folder, and version for the render.
+
+		Args:
+			useVersion (str): Version to use, or "next".
+			stateUI: State supplying render settings; defaults to this state.
+
+		Returns:
+			tuple or None: Output path, folder, and version; a tuple of None
+				values on generation failure, or None for invalid state data.
+		'''
 		comp = self.fuseFuncs.getCurrentComp()
 
 		if stateUI == None:
@@ -1351,7 +1618,18 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def executeState(self, parent, useVersion="next", outOnly=False):
+	def executeState(self, parent: Any, useVersion: str="next", outOnly: bool=False) -> list[Any]:
+		'''Prepare and execute the render, then report its publish result.
+
+		Args:
+			parent: Publish parent supplied by the State Manager.
+			useVersion (str): Version to use, or "next".
+			outOnly (bool): Configure output without rendering.
+
+		Returns:
+			list: Publish result or error message.
+		'''
+		logger.debug("Executing image render state", version=useVersion, output_only=outOnly)
 		outOnly = outOnly or self.chb_outOnly.isChecked()
 
 		rangeType = self.cb_rangeType.currentText()
@@ -1517,7 +1795,12 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def isUsingMasterVersion(self):
+	def isUsingMasterVersion(self) -> bool:
+		'''Check whether this render should update a master version.
+
+		Returns:
+			bool: True when master versions are enabled and an action is selected.
+		'''
 		useMaster = self.core.mediaProducts.getUseMaster()
 		if not useMaster:
 			return False
@@ -1530,7 +1813,12 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def handleMasterVersion(self, outputName):
+	def handleMasterVersion(self, outputName: str):
+		'''Apply the selected master version action to the render output.
+
+		Args:
+			outputName (str): Render output path.
+		'''
 		comp = self.fuseFuncs.getCurrentComp()
 
 		if not self.isUsingMasterVersion():
@@ -1555,7 +1843,12 @@ class ImageRenderClass(object):
 
 
 	@err_catcher(name=__name__)
-	def setTaskWarn(self, warn):
+	def setTaskWarn(self, warn: bool):
+		'''Set the identifier button's warning appearance.
+
+		Args:
+			warn (bool): Whether the identifier warning should be displayed.
+		'''
 		try:
 			useSS = getattr(self.fuseFuncs, "colorButtonWithStyleSheet", False)
 			if warn:
@@ -1575,7 +1868,12 @@ class ImageRenderClass(object):
 
 	#	Called Directly from StateManager
 	@err_catcher(name=__name__)
-	def preDelete(self, item=None):
+	def preDelete(self, item: Any=None):
+		'''Offer to remove the associated Saver when deleting the state.
+
+		Args:
+			item: State item supplied by the deletion callback, if any.
+		'''
 		comp = self.fuseFuncs.getCurrentComp()
 
 		try:
@@ -1606,7 +1904,8 @@ class ImageRenderClass(object):
 
 	#This function is used to get the settings that are going to be saved to the state file.
 	@err_catcher(name=__name__)
-	def getStateProps(self):
+	def getStateProps(self) -> Any:
+		'''Return the render settings saved by the State Manager.'''
 		stateProps = {
 			"stateName": self.e_name.text(),
 			"toolUID": self.stateUID, 

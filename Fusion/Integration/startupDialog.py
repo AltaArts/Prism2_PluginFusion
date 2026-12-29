@@ -45,95 +45,104 @@
 #                          josh@alta-arts.com
 #
 ###########################################################################
+#
+#
+#       Show a startup prompt in Fusion and start Prism if accepted.
+#
+#
 
 
-import os
-import sys
+import ctypes
 import time
-import tkinter as tk
+
+import Prism_Fusion_Bridge as Bridge
+
+logger = Bridge.getLogger("STARTUP PROMPT")
+
 
 def makeStartupDialog():
+    '''Show Fusion's startup prompt and start Prism when requested.'''
+
+    # Match the original prompt's startup delay before creating Fusion UI.
+    time.sleep(1)
     ui = fu.UIManager
-    disp = bmd.UIDispatcher(ui)
-
-    root = tk.Tk()
-    screen_width = root.winfo_screenwidth()
-    screen_height = root.winfo_screenheight()
-
-    center_x = screen_width // 2
-    center_y = screen_height // 2
-    width = 250
-
-    dlg = disp.AddWindow({'WindowTitle': 'Start Prism', 'ID': 'prismstart', 'Geometry': [center_x-(width*0.5), center_y, 250, 80], 'Spacing': 0,},[
-        ui.VGroup({'Spacing': 0,},[
+    dispatcher = bmd.UIDispatcher(ui)
+    user32 = ctypes.windll.user32
+    x = (user32.GetSystemMetrics(0) - 300) // 2
+    y = user32.GetSystemMetrics(1) // 2
+    dialog = dispatcher.AddWindow(
+        {"WindowTitle": "Start Prism", "ID": "prismstart", "Geometry": [x, y, 300, 80], "Spacing": 0},
+        [ui.VGroup({"Spacing": 0}, [
             ui.Label({
-                "ID": "Label", 
-                "Text": "Start Prism !\n",
-				"Alignment":{
-					"AlignHCenter":True,
-					"AlignVCenter":True,
-				},
-				"WordWrap":True,
+                "Text": "Start Prism for this Fusion session?",
+                "Alignment": {"AlignHCenter": True, "AlignVCenter": True},
+                "WordWrap": True,
             }),
-            # Add your GUI elements here:
-            ui.HGroup({},[
-                # Add foru buttons that have an icon resource attached and no border shading
-                ui.Button({
-                    'ID': 'B',
-                    'Text': 'Start Prism',
-                    # 'MinimumSize': [64, 64],
-				    # 'Flat': True,
-                }),
+            ui.HGroup({}, [
+                ui.Button({"ID": "start", "Text": "Start Prism"}),
+                ui.Button({"ID": "cancel", "Text": "Cancel"}),
             ]),
-        ]),
-    ])
+        ])],
+    )
+    accepted = False
 
-    itm = dlg.GetItems()
+    def close(event: object):
+        '''Close the prompt without starting Prism.
 
-    # The window was closed
-    def prismstartclose(ev):
-        disp.ExitLoop()
-    dlg.On.prismstart.Close = prismstartclose
+        Args:
+            event: Fusion's window-close or cancel-button event.
+        '''
+        dispatcher.ExitLoop()
 
+    def start(event: object):
+        '''Accept the prompt and finish its event loop.
 
-    # Add your GUI element based event functions here:
-    def bclick(ev):
-        script_path = os.path.join(get_script_dir(), "ResetPrism.py")
-        fusion.RunScript(script_path)
-        disp.ExitLoop()
-    dlg.On.B.Clicked = bclick
+        Args:
+            event: Fusion's button-click event.
+        '''
+        nonlocal accepted
+        accepted = True
+        dispatcher.ExitLoop()
 
-    dlg.Show()
-    disp.RunLoop()
-    dlg.Hide()
+    dialog.On.prismstart.Close = close
+    dialog.On.start.Clicked = start
+    dialog.On.cancel.Clicked = close
+    logger.debug("Showing Fusion startup prompt")
+    dialog.Show()
+    try:
+        dispatcher.RunLoop()
+    finally:
+        dialog.Hide()
 
-
-def makeEmptyDialog():
-    script_path = os.path.join(get_script_dir(), "emptydialog.py")
-    fusion.RunScript(script_path)
-
-def get_script_dir():
-	# Try to determine the script's directory
-	if hasattr(sys, 'frozen'):  # PyInstaller
-		script_dir = os.path.dirname(sys.executable)
-	else:
-		script_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
-	return script_dir
-
-def checkEmptyDialog():
-    uimanager = fu.UIManager
-    holders = uimanager.FindWindows("startedprismsession")
-    holder = None
-    if len(holders) > 0:
-        return True
+    if accepted:
+        logger.debug("Prism startup accepted")
+        Bridge.dispatchAction(fusion, "start")
     else:
-        return False
+        logger.debug("Prism startup declined")
+
+
+def showStartupPrompt():
+    """Show the startup prompt once per Fusion process."""
+
+    Bridge.logSessionStart(fusion)
+    pid = Bridge.getFusionPid()
+    session = Bridge.getFusionSessionId(pid)
+    key = "Prism.StartupPromptSession"
+    with Bridge.hostLock(pid):
+        if fusion.GetData(key) == session:
+            logger.debug("Startup prompt already shown for this Fusion session", fusion_pid=pid)
+            return
+        fusion.SetData(key, session)
+    try:
+        makeStartupDialog()
+    except Exception:
+        logger.exception("Fusion startup prompt failed")
+        with Bridge.hostLock(pid):
+            if fusion.GetData(key) == session:
+                fusion.SetData(key, None)
+        raise
+
+
 
 if __name__ == "__main__":
-    if fusion.GetData('Prism.Startup') or fusion.GetData('Prism.Startup') == None:
-        fusion.SetData('Prism.Startup', False)
-        time.sleep(1)
-        fusion.SetData('Prism.Startup', True)
-        if not checkEmptyDialog():
-            makeEmptyDialog()
-            makeStartupDialog()
+    showStartupPrompt()

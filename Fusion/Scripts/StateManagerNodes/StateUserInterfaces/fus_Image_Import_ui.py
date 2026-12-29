@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 class Ui_wg_Image_Import(object):
-    def setupUi(self, wg_Image_Import):
+    def setupUi(self, wg_Image_Import: int) -> None:
         if not wg_Image_Import.objectName():
             wg_Image_Import.setObjectName(u"wg_Image_Import")
         wg_Image_Import.resize(441, 789)
@@ -256,7 +256,7 @@ class Ui_wg_Image_Import(object):
         QMetaObject.connectSlotsByName(wg_Image_Import)
     # setupUi
 
-    def retranslateUi(self, wg_Image_Import):
+    def retranslateUi(self, wg_Image_Import: int) -> None:
         wg_Image_Import.setWindowTitle(QCoreApplication.translate("wg_Image_Import", u"ImportFile", None))
         self.l_class.setText(QCoreApplication.translate("wg_Image_Import", u"Import Images", None))
         self.l_name.setText(QCoreApplication.translate("wg_Image_Import", u"State name:", None))

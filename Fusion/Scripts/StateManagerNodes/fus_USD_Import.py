@@ -241,9 +241,10 @@ class USD_ImportClass(object):
         #   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
         #   Calls Product Browser
-        import ProductBrowser
-        ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
-        self.core.parentWindow(ts)
+        with self.core.waitPopup(self.core, "Opening Product Browser..."):
+            import ProductBrowser
+            ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
+            self.core.parentWindow(ts)
         ts.exec_()
         #   If user selects from Library, returns file path
         importPath = [ts.productPath]
@@ -385,10 +386,11 @@ class USD_ImportClass(object):
     @err_catcher(name=__name__)
     def browse(self):
         '''Choose a product and update the import when a path is selected.'''
-        import ProductBrowser
+        with self.core.waitPopup(self.core, "Opening Product Browser..."):
+            import ProductBrowser
+            ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
+            self.core.parentWindow(ts)
 
-        ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
-        self.core.parentWindow(ts)
         ts.exec_()
         importPath = ts.productPath
 

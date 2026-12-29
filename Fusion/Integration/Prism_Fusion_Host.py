@@ -63,7 +63,7 @@ import socket
 import sys
 import threading
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Callable
 
 scriptDir = os.path.dirname(os.path.abspath(__file__))
 if scriptDir not in sys.path:
@@ -362,22 +362,32 @@ class PrismHost:
         if action in ("saveVersion", "saveComment"):
             if not self.core.fileInPipeline():
                 self.core.popup("File is not in project.")
-                self.core.callback(name="onProjectBrowserCalled", args=[None])
-                self.core.projectBrowser()
+                self.openWindow("onProjectBrowserCalled", self.core.projectBrowser)
             elif action == "saveVersion":
                 self.core.saveScene()
             else:
                 self.core.saveWithComment()
-        elif action == "projectBrowser":
-            self.core.callback(name="onProjectBrowserCalled", args=[None])
-            self.core.projectBrowser()
-        elif action == "stateManager":
-            self.core.callback(name="onStateManagerCalled", args=[None])
-            self.core.stateManager()
+        elif action in ("projectBrowser", "stateManager"):
+            callback = "onProjectBrowserCalled" if action == "projectBrowser" else "onStateManagerCalled"
+            self.openWindow(callback, getattr(self.core, action))
         elif action == "settings":
             self.core.prismSettings()
         elif action == "executeCode":
             self.executeDeveloperCode()
+
+    def openWindow(self, callback: str, opener: Callable):
+        '''Open a Prism window with startup feedback from the Fusion plugin.
+
+        Args:
+            callback (str): Callback which shows the feedback popup.
+            opener (Callable): Prism function that opens the window.
+        '''
+        self.core.callback(name=callback, args=[None])
+        try:
+            opener()
+        finally:
+            #   Prism can return early without showing the window.
+            self.core.appPlugin.closeWaitPopup()
 
     def executeDeveloperCode(self):
         '''Run code from the current composition when developer tools are installed.'''

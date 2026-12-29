@@ -63,7 +63,7 @@ class Prism_Fusion_Variables(object):
     '''
 
     def __init__(self, core: 'PrismCore', plugin: Any):
-        self.version = "v2.4.0"
+        self.version = "v2.3.0"
         self.pluginName = "Fusion"
         self.pluginType = "App"
         self.appShortName = "Fus"

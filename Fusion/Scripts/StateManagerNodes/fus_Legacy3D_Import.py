@@ -246,9 +246,10 @@ class Legacy3D_ImportClass(object):
         #   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
         #   Calls Product Browser
-        import ProductBrowser
-        ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
-        self.core.parentWindow(ts)
+        with self.core.waitPopup(self.core, "Opening Product Browser..."):
+            import ProductBrowser
+            ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
+            self.core.parentWindow(ts)
         ts.exec_()
         #   If user selects from Library, returns file path
         importPath = [ts.productPath]
@@ -412,10 +413,11 @@ class Legacy3D_ImportClass(object):
     def browse(self):
         '''Open the product browser to select an import path.'''
 
-        import ProductBrowser
+        with self.core.waitPopup(self.core, "Opening Product Browser..."):
+            import ProductBrowser
+            ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
+            self.core.parentWindow(ts)
 
-        ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
-        self.core.parentWindow(ts)
         ts.exec_()
         importPath = ts.productPath
 

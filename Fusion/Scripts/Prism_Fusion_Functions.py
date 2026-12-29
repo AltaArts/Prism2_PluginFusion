@@ -117,6 +117,7 @@ class Prism_Fusion_Functions(object):
 		
 		self.saveUI = None
 		self.smUI = None
+		self.smLayout = None # State Manager window layout from earlier in this session.
 		self.pbUI = None
 		self.prefUI = None
 
@@ -4613,6 +4614,32 @@ path = r\"%s\"
 	
 
 	@err_catcher(name=__name__)
+	def showWaitPopup(self, text: str, popup: Any=None):
+		'''Show startup feedback, replacing any popup that is still open.
+
+		Args:
+			text (str): Message for a newly created popup.
+			popup: Optional existing popup to track instead.
+		'''
+
+		self.closeWaitPopup()
+		if not popup:
+			popup = self.core.waitPopup(self.core, text)
+			popup.show()
+
+		self.popup = popup
+
+
+	@err_catcher(name=__name__)
+	def closeWaitPopup(self):
+		'''Close the startup feedback popup, if one is open.'''
+
+		popup, self.popup = self.popup, None
+		if popup:
+			popup.close()
+
+
+	@err_catcher(name=__name__)
 	def onUserSettingsOpen(self, origin: Any):
 		'''Set the Fusion icon on the user settings window.
 
@@ -4640,12 +4667,10 @@ path = r\"%s\"
 		Args:
 			origin: Project Browser window.
 		'''
-		try:
-			self.popup.close()
-		except:
-			pass
+		self.closeWaitPopup()
 
 
+	@err_catcher(name=__name__)
 	def onProjectBrowserClose(self, origin: 'ProjectBrowser'):
 		'''Clear the stored Project Browser reference when it closes.
 
@@ -4657,21 +4682,16 @@ path = r\"%s\"
 
 	@err_catcher(name=__name__)
 	def onProjectBrowserCalled(self, popup: Any=None):
-		'''Replace the Project Browser startup feedback popup.
+		'''Show feedback while the Project Browser opens.
 
 		Args:
 			popup: Optional feedback popup.
 		'''
-		#Feedback in case it takes time to open
-		try:
-			self.popup.close()
-		except:
-			pass
-		if popup:
-			self.popup = popup
+		pb = getattr(self.core, "pb", None)
+		if not (pb and pb.isVisible()):
+			self.showWaitPopup("Opening Project Browser...", popup)
 
 
-	#	Custom callback from the Fusion Prism host.
 	@err_catcher(name=__name__)
 	def onStateManagerCalled(self, popup: Any=None):
 		'''Record the active composition and scan for unassociated Loaders.
@@ -4679,20 +4699,17 @@ path = r\"%s\"
 		Args:
 			popup: Optional State Manager startup feedback popup.
 		'''
-		#Feedback in case it takes time to open
+
 		comp = self.getCurrentComp()
 		self.sm_checkCorrectComp(comp, displaypopup=False)
-		#Set the comp used when sm was opened for reference when saving states.
-		self.comp = comp	
-		try:
-			self.popup.close()
-		except:
-			pass
-		if popup:
-			self.popup = popup
 
-
+		#	Set the comp used when sm was opened for reference when saving states.
+		self.comp = comp
 		self.scanCompForNewLoaders(self.MP_stateManager)
+
+		#	Shown after the scan so it does not cover the scan's prompt.
+		if not self.core.isStateManagerOpen():
+			self.showWaitPopup("Opening State Manager...", popup)
 
 
 	@err_catcher(name=__name__)
@@ -4702,8 +4719,11 @@ path = r\"%s\"
 		Args:
 			origin: State Manager window.
 		'''
+
 		logger.debug("Opening Fusion State Manager")
+
 		origin.setWindowIcon(QIcon(self.prismAppIcon))
+
 		#	Remove Import buttons
 		origin.b_createImport.deleteLater()
 
@@ -4745,8 +4765,6 @@ path = r\"%s\"
 
 		origin.b_renderGroup.clicked.connect(lambda: self.addRenderGroup(origin))
 
-		# origin.createState(appStates["stateType"], parent=parent, setActive=True, **appStates.get("kwargs", {}))
-
 		#	Delete unused States
 		sm = self.core.getStateManager()
 		removestates = ['Code', 'Export', 'Playblast']
@@ -4758,16 +4776,15 @@ path = r\"%s\"
 					logger.debug(f"Unable to remove default state: {state}")
 
 
-		#Set the comp used when sm was opened for reference when saving states.
+		#	Set the comp used when sm was opened for reference when saving states.
 		comp = self.getCurrentComp()
 		self.comp = comp
 
-		#Set State Manager Data on first open.
+		#	Set State Manager Data on first open.
 		if Fus.sm_readStates(comp) is None:
 			self.setDefaultState()
 
 		self.MP_stateManager = origin
-
 		
 		# Add MenuItems
 		origin.actionSortImageLoaders = QAction(origin)
@@ -4795,52 +4812,60 @@ path = r\"%s\"
 			self.core.plugins.monkeyPatch(origin.importShotCam, self.importShotCam, self, force=True)
 			self.core.plugins.monkeyPatch(origin.showStateMenu, self.showStateMenu, self, force=True)
 			self.core.plugins.monkeyPatch(origin.pasteStates, self.pasteStates, self, force=True)
+
 		except Exception as e:
 			logger.warning(f"ERROR: Failed to load patched functions:\n{e}")
-
-		#origin.gb_import.setStyleSheet("margin-top: 20px;")
-	
 
 
 	@err_catcher(name=__name__)
 	def onStateManagerShow(self, origin: 'StateManager'):
-		'''Record and resize the State Manager and close startup feedback.
+		'''Lay out a new State Manager window once and close startup feedback.
 
 		Args:
 			origin: State Manager window.
 		'''
 		self.smUI = origin
 
-		##	Resizes the StateManager Window
-		# 	Check if SM has a resize method and resize it
-		if hasattr(self.smUI, 'resize'):
-			try:
-				self.smUI.resize(900, self.smUI.size().height())
-				self.smUI.resize(800, self.smUI.size().width())
-			except:
-				pass
+		if not getattr(origin, "fusionLayoutApplied", False):
+			origin.fusionLayoutApplied = True
+			#	Deferred so Prism has finished initializing and showing the window.
+			QTimer.singleShot(0, lambda: self.applyStateManagerLayout(origin))
 
-		##	Resize Main Vert Splitter
-		#	Check if SM has a splitter resize method
-		if hasattr(self.smUI, 'splitter') and hasattr(self.smUI.splitter, 'setSizes'):
-			try:
-				# Splitter position
-				splitterPos = 350
+		self.closeWaitPopup()
 
-				# 	Calculate the sizes for the splitter
-				height = self.smUI.splitter.size().height()
-				LeftSize = splitterPos
-				RightSize = height - splitterPos
 
-				# 	Set the sizes of the splitter areas
-				self.smUI.splitter.setSizes([LeftSize, RightSize])
-			except:
-				pass
-				
-		try:
-			self.popup.close()
-		except:
-			pass
+	@err_catcher(name=__name__)
+	def applyStateManagerLayout(self, origin: 'StateManager'):
+		'''Apply the default layout, or the one the user last had this session.
+
+		Args:
+			origin: State Manager window.
+		'''
+
+		##	Set User Modified UI Sizing if Already Shown
+		if self.smLayout:
+			origin.gb_import.setChecked(self.smLayout["importExpanded"])
+			origin.restoreGeometry(self.smLayout["geometry"])
+			origin.splitter.restoreState(self.smLayout["mainSplitter"])
+			origin.splitter_2.restoreState(self.smLayout["listSplitter"])
+			return
+
+		##	Set Initial UI Style Mods
+
+		#	Set Import List to Un-Collapsed	
+		origin.gb_import.setChecked(True)
+
+		#	Set StateManager window size
+		origin.resize(900, 900)
+
+		#	Adjust Left/Right Splitter position
+		origin.layout().activate()
+		total = sum(origin.splitter.sizes())
+		origin.splitter.setSizes([total // 2, total - total // 2])
+
+		#	Adjust Import/Export Splitter position
+		total = sum(origin.splitter_2.sizes())
+		origin.splitter_2.setSizes([total // 3, total - total // 3])
 
 
 	@err_catcher(name=__name__)
@@ -4851,6 +4876,13 @@ path = r\"%s\"
 			origin: State Manager window.
 		'''
 		logger.debug("Closing Fusion State Manager")
+		#	Kept in case Prism creates a new State Manager window later this session.
+		self.smLayout = {
+			"geometry": origin.saveGeometry(),
+			"mainSplitter": origin.splitter.saveState(),
+			"listSplitter": origin.splitter_2.saveState(),
+			"importExpanded": origin.gb_import.isChecked(),
+		}
 		self.smUI = None
 
 

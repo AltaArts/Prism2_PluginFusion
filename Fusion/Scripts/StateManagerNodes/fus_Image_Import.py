@@ -198,9 +198,9 @@ class Image_ImportClass(object):
         self.stateManager: 'StateManager' = getattr(self, "stateManager", stateManager)
         self.fuseFuncts = getattr(self, "fuseFuncts", self.core.appPlugin)
 
-        if not self.fuseFuncts.mediaChooser:
-            self.fuseFuncts.mediaChooser = ReadMediaDialog(self, self.core)
-            self.fuseFuncts.mediaChooser.resize(1500, 800)
+        #   A new interactive import creates the chooser in callMediaWindow(), behind its popup.
+        if stateData is not None or settings:
+            self.createMediaChooser()
 
         self.stateMode = "Image_Import"
         self.taskName = ""
@@ -904,6 +904,15 @@ class Image_ImportClass(object):
         self.lw_objects.setToolTip(tip)
 
 
+    #   Creates the MediaChooser shared by all Image Import states
+    @err_catcher(name=__name__)
+    def createMediaChooser(self):
+        '''Create the shared media chooser if it does not exist yet.'''
+        if not self.fuseFuncts.mediaChooser:
+            self.fuseFuncts.mediaChooser = ReadMediaDialog(self, self.core)
+            self.fuseFuncts.mediaChooser.resize(1500, 800)
+
+
     #   Opens the Custom MediaBrowser window to choose import
     @err_catcher(name=__name__)
     def callMediaWindow(self, itemData: Any=None) -> Any:
@@ -915,31 +924,34 @@ class Image_ImportClass(object):
         Returns:
             True on success, False on failure, or a cancellation or empty marker.
         '''
-        #   Sets objects
-        self.mediaBrowser = self.fuseFuncts.mediaChooser.w_browser
-        self.mediaPlayer = self.mediaBrowser.w_preview.mediaPlayer
+        with self.core.waitPopup(self.core, "Opening Media Browser..."):
+            self.createMediaChooser()
 
-        #   If passed itemData, navigate to the Media Item
-        if itemData:
-            try:
-                #   Navigate to the correct tab/table
-                self.mediaBrowser.navigateToEntity(itemData)
-                #   Get the item title
-                mediaId = (itemData.get("identifier")
-                        or itemData.get("mediaId")
-                        or itemData.get("displayName")
+            #   Sets objects
+            self.mediaBrowser = self.fuseFuncts.mediaChooser.w_browser
+            self.mediaPlayer = self.mediaBrowser.w_preview.mediaPlayer
+
+            #   If passed itemData, navigate to the Media Item
+            if itemData:
+                try:
+                    #   Navigate to the correct tab/table
+                    self.mediaBrowser.navigateToEntity(itemData)
+                    #   Get the item title
+                    mediaId = (itemData.get("identifier")
+                            or itemData.get("mediaId")
+                            or itemData.get("displayName")
+                            )
+
+                    #   Find and select the Identifier
+                    items = self.mediaBrowser.tw_identifier.findItems(
+                        mediaId,
+                        Qt.MatchFlag(Qt.MatchExactly & Qt.MatchCaseSensitive ^ Qt.MatchRecursive)
                         )
 
-                #   Find and select the Identifier
-                items = self.mediaBrowser.tw_identifier.findItems(
-                    mediaId,
-                    Qt.MatchFlag(Qt.MatchExactly & Qt.MatchCaseSensitive ^ Qt.MatchRecursive)
-                    )
-                
-                if items:
-                    self.mediaBrowser.tw_identifier.setCurrentItem(items[0])
-            except:
-                logger.debug("ERROR:  Unable to navigate to State's entity in the MediaBrowser")
+                    if items:
+                        self.mediaBrowser.tw_identifier.setCurrentItem(items[0])
+                except:
+                    logger.debug("ERROR:  Unable to navigate to State's entity in the MediaBrowser")
 
         #   Connects clicked signal
         self.fuseFuncts.mediaChooser.mediaSelected.connect(lambda selResult: self.setSelectedMedia(selResult))

@@ -49,6 +49,7 @@
 
 import os
 import sys
+from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
 
 # Add parent directories to Python path
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -58,7 +59,6 @@ sys.path.append(scripts_dir)
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
 if TYPE_CHECKING:
     from PrismCore import PrismCore
     from ProjectScripts.StateManager import StateManager
@@ -354,6 +354,7 @@ class Legacy3D_ImportClass(object):
             text (Optional[str]): The new text for the name field.
 
         '''
+
         text = self.e_name.text()
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         if cacheData.get("type") == "asset":
@@ -405,6 +406,7 @@ class Legacy3D_ImportClass(object):
             str: The sort key based on the cache data.
 
         '''
+
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         return cacheData.get("product")
 
@@ -417,6 +419,9 @@ class Legacy3D_ImportClass(object):
             import ProductBrowser
             ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
             self.core.parentWindow(ts)
+
+            ####	This is cover a small bug in Prism 2.1.5 -- Maybe can be removed in future versions
+            self.fuseFuncts.selectInProductBrowser(ts, self.getImportPath())
 
         ts.exec_()
         importPath = ts.productPath
@@ -436,6 +441,7 @@ class Legacy3D_ImportClass(object):
             pos (Any): The position where the context menu was triggered.
 
         '''
+
         path = self.getImportPath()
         if os.path.isfile(path):
             path = os.path.dirname(path)
@@ -524,6 +530,7 @@ class Legacy3D_ImportClass(object):
             bool: True if all sanity checks pass, False otherwise.
 
         '''
+
         result = True
 
         if getattr(self.core.appPlugin, "hasFrameRange", True):
@@ -546,6 +553,7 @@ class Legacy3D_ImportClass(object):
             bool: True if the frame range matches or is not applicable, False otherwise.
 
         '''
+        
         versionInfoPath = self.core.getVersioninfoPath(
             self.core.products.getVersionInfoPathFromProductFilepath(cachePath)
         )

@@ -114,6 +114,7 @@ class USD_ImportClass(object):
         Returns:
             bool or None: False if initialization is cancelled or fails; otherwise None.
         '''
+
         logger.debug("Initializing USD import", path=importPath, restored=stateData is not None)
         
         self.state = state
@@ -134,6 +135,7 @@ class USD_ImportClass(object):
             "defaultImportStateName",
             configPath=self.core.prismIni,
         ) or stateNameTemplate
+
         self.e_name.setText(self.stateNameTemplate)
         self.l_name.setVisible(False)
         self.e_name.setVisible(False)
@@ -215,6 +217,7 @@ class USD_ImportClass(object):
         Args:
             stateMode (str): Mode to display.
         '''
+
         self.stateMode = stateMode
         self.l_class.setText(stateMode)
 
@@ -226,6 +229,7 @@ class USD_ImportClass(object):
         Returns:
             list: The browser's selected product path as a single-item list.
         '''
+
         #   Calls the Prism Library window as per Prism settings from callback in Librries plugin
 
         # DISABLED - So will always open ProjectBrowser->Products tab
@@ -258,6 +262,7 @@ class USD_ImportClass(object):
         Args:
             data (dict): Serialized state properties.
         '''
+
         if "statename" in data:
             self.e_name.setText(data["statename"])
         if "stateUID" in data:
@@ -286,6 +291,7 @@ class USD_ImportClass(object):
     @err_catcher(name=__name__)
     def connectEvents(self):
         '''Connect the state widgets to their handlers.'''
+
         self.e_name.textChanged.connect(self.nameChanged)
         self.e_name.editingFinished.connect(self.stateManager.saveStatesToScene)
         #   This is the "Browse" button
@@ -303,6 +309,7 @@ class USD_ImportClass(object):
     @err_catcher(name=__name__)
     def populateTaskColorCombo(self):
         '''Populate the task color selector from Fusion's configured colors.'''
+
         #   Clear existing items
         self.cb_taskColor.clear()
 
@@ -326,6 +333,7 @@ class USD_ImportClass(object):
         Args:
             text (str): Text-change event value; the current widget text is used.
         '''
+
         text = self.e_name.text()
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         if cacheData.get("type") == "asset":
@@ -376,6 +384,7 @@ class USD_ImportClass(object):
         Returns:
             str or None: Product name from the import path context.
         '''
+
         cacheData = self.core.paths.getCachePathData(self.getImportPath())
         return cacheData.get("product")
 
@@ -386,10 +395,14 @@ class USD_ImportClass(object):
     @err_catcher(name=__name__)
     def browse(self):
         '''Choose a product and update the import when a path is selected.'''
+
         with self.core.waitPopup(self.core, "Opening Product Browser..."):
             import ProductBrowser
             ts = ProductBrowser.ProductBrowser(core=self.core, importState=self)
             self.core.parentWindow(ts)
+
+            ####	This is cover a small bug in Prism 2.1.5 -- Maybe can be removed in future versions
+            self.fuseFuncts.selectInProductBrowser(ts, self.getImportPath())
 
         ts.exec_()
         importPath = ts.productPath
@@ -408,6 +421,7 @@ class USD_ImportClass(object):
         Args:
             pos: Context-menu position supplied by Qt.
         '''
+
         path = self.getImportPath()
         if os.path.isfile(path):
             path = os.path.dirname(path)
@@ -422,6 +436,7 @@ class USD_ImportClass(object):
         Returns:
             str: Import path, or an empty string if none is set.
         '''
+
         path = getattr(self, "importPath", "")
         if path:
             path = os.path.normpath(path)
@@ -436,6 +451,7 @@ class USD_ImportClass(object):
         Args:
             path (str): Product file path.
         '''
+
         self.importPath = path
         self.w_currentVersion.setToolTip(path)
         self.stateManager.saveImports()
@@ -453,6 +469,7 @@ class USD_ImportClass(object):
         Returns:
             bool: Whether the path matches the shot-camera convention.
         '''
+
         if not path:
             path = self.getImportPath()
         return path.endswith(".abc") and "/_ShotCam/" in path
@@ -465,6 +482,7 @@ class USD_ImportClass(object):
         Args:
             checked (bool): Whether automatic updates are enabled.
         '''
+
         self.w_latestVersion.setVisible(not checked)
         self.w_importLatest.setVisible(not checked)
 
@@ -488,6 +506,7 @@ class USD_ImportClass(object):
         Returns:
             bool: Whether the import may continue.
         '''
+
         result = True
 
         if getattr(self.core.appPlugin, "hasFrameRange", True):
@@ -509,6 +528,7 @@ class USD_ImportClass(object):
         Returns:
             bool: False if the user cancels the mismatch warning; otherwise True.
         '''
+
         versionInfoPath = self.core.getVersioninfoPath(
             self.core.products.getVersionInfoPathFromProductFilepath(cachePath)
         )
@@ -548,6 +568,7 @@ class USD_ImportClass(object):
         Returns:
             Import result, True in standalone mode, or None when cancelled or failed.
         '''
+
         logger.debug("Importing USD object", path=path, update=update)
 
         if not update:
@@ -650,6 +671,7 @@ class USD_ImportClass(object):
             refreshUi (bool): Refresh this state's UI before importing.
             selectedStates (bool): Apply the update to other selected states.
         '''
+
         if refreshUi:
             self.updateUi()
 
@@ -688,6 +710,7 @@ class USD_ImportClass(object):
         Returns:
             tuple: Current and latest version dictionaries; latest may be empty.
         '''
+
         path = self.getImportPath()
         curVersionName = self.core.products.getVersionFromFilepath(path) or ""
         curVersionData = {"version": curVersionName, "path": path}
@@ -710,6 +733,7 @@ class USD_ImportClass(object):
         Args:
             color (str): Name in the Fusion tool color dictionary.
         '''
+        
         comp = self.fuseFuncts.getCurrentComp()
         
         #   Get rgb color from dict
@@ -729,12 +753,14 @@ class USD_ImportClass(object):
     @err_catcher(name=__name__)
     def focusView(self):
         '''Center Fusion's flow view on this state's tool.'''
+
         self.fuseFuncts.sm_view_FocusStateTool(self.stateUID)
 
 
     @err_catcher(name=__name__)
     def createUsdScene(self):
         '''Create a simple USD scene with a merge and renderer when not standalone.'''
+
         if self.stateManager.standalone:
             return
         
@@ -748,6 +774,7 @@ class USD_ImportClass(object):
         Args:
             status (str): Status such as ok, warning, or error.
         '''
+
         if status == "ok":
             statusColor = QColor(0, 130, 0)
         elif status == "warning":
@@ -764,6 +791,7 @@ class USD_ImportClass(object):
     @err_catcher(name=__name__)
     def updateUi(self):
         '''Refresh version labels and status, applying auto-updates when enabled.'''
+
         versions = self.checkLatestVersion()
         if versions:
             curVersion, latestVersion = versions
@@ -831,6 +859,7 @@ class USD_ImportClass(object):
         Args:
             item: State Manager item being deleted.
         '''
+
         comp = self.fuseFuncts.getCurrentComp()
 
         try:
@@ -865,6 +894,7 @@ class USD_ImportClass(object):
         Returns:
             dict: State name, identifier, path, color, and update settings.
         '''
+        
         return {
             "statename": self.e_name.text(),
             "stateUID": self.stateUID,

@@ -4640,6 +4640,37 @@ path = r\"%s\"
 
 
 	################################################
+	#              PRODUCT BROWSER                 #
+	################################################
+
+
+	####	This is cover a small bug in Prism 2.1.5 -- Maybe can be removed in future versions
+	####	The calls are from fus_Object3d_Import.py, fus_USD_Import.py, fus_Legacy3D_Import.py
+	@err_catcher(name=__name__)
+	def selectInProductBrowser(self, productBrowser: Any, importPath: str):
+		'''Preselect an imported product version in Prism's Product Browser.
+
+		Prism can discard its own navigation target while a shot list is still
+		loading. These targets are applied once the product and version lists load.
+
+		Args:
+			productBrowser: Product Browser that has not been executed yet.
+			importPath (str): Currently imported product file.
+		'''
+
+		if not importPath:
+			return
+
+		data = self.core.paths.getCachePathData(importPath)
+		if not data.get("product"):
+			return
+
+		productBrowser.identifierToSelect = data["product"]
+		productBrowser.versionToSelect = data.get("version")
+
+
+
+	################################################
 	#              MEDIA BROWSER MENU              #
 	################################################
 	

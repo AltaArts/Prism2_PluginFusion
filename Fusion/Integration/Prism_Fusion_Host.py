@@ -69,7 +69,7 @@ from typing import Any, Callable
 #   Must keep this import, even if it seems unused.
 #   Fusion's bridge looks up OrderedDict in __main__ to convert Lua
 #   ordered() tables, such as those returned by comp.CopySettings().
-from collections import OrderedDict
+from collections import OrderedDict  # Looked up by name, not unused
 ###############################################################
 
 scriptDir = os.path.dirname(os.path.abspath(__file__))

@@ -58,13 +58,11 @@ import uuid
 import hashlib
 from ctypes import WinDLL
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Union, Dict, Tuple, Any, Any
+from typing import TYPE_CHECKING, Dict, Tuple, Any
 
 if TYPE_CHECKING:
 	from PrismCore import PrismCore
 
-
-from PrismUtils.Decorators import err_catcher as err_catcher
 
 #   For Python Type Hints
 FusionComp = Dict
@@ -79,8 +77,8 @@ from Prism_Fusion_Logger import getLogger
 logger = getLogger("LIB HELPER")
 
 
-#################################
-######   COMP CONTEXTS   ########
+##########################################
+######   COMP UNOD/LOCK MANAGER   ########
 
 @contextmanager
 def LOCK_UNDO_BLOCK(comp: Any, undoName: str=None, lock: bool=True):
@@ -269,6 +267,7 @@ def getAovNamesFromAovDict(aovDict:list[Any]) -> list[Any]:
     Returns:
         list or None: The AOV names, or None if the records cannot be read.
     '''
+
     try:
         aovNames = []
         for aovItem in aovDict:
@@ -279,9 +278,8 @@ def getAovNamesFromAovDict(aovDict:list[Any]) -> list[Any]:
         return None
 
 
-#	Configures name to conform with Fusion Restrictions
 def getFusLegalName(origName:str, check:bool=False) -> str:
-    '''Validate or convert a name for use on a Fusion node.
+    '''Configures name to conform with Fusion Restrictions.
 
     Args:
         origName (str): Nonempty name to validate or convert.
@@ -317,189 +315,8 @@ def getFusLegalName(origName:str, check:bool=False) -> str:
     return newName
 
 
-#   Makes import data dict from various Prism data sources
-def makeImportData(plugin: Any, context:dict[str, Any], aovDict:dict[str, Any], sourceData:dict[str, Any]) -> dict[str, Any]:
-    '''Build Fusion image import data from Prism media and source records.
-
-    Args:
-        plugin: Fusion plugin providing access to the Prism core.
-        context (dict): Prism media context for the selected version.
-        aovDict: Selected AOV records for multi-AOV media.
-        sourceData: Source file and frame-range records from Prism.
-
-    Returns:
-        dict or None: Import data, an empty dict if the base data is invalid,
-        or None if the file records could not be generated.
-    '''
-    core:"PrismCore" = plugin.core
-
-    #   Get mediaType from Context
-    mediaType = context["mediaType"]
-
-    try:
-        #   Make base dict
-        importData = {"identifier": context["identifier"],
-                    "displayName": context["displayName"],
-                    "mediaType": mediaType,
-                    "locations": context["locations"],
-                    "path": context["path"],
-                    "extension": "",
-                    "version": context["version"],
-                    "aov": "",
-                    "aovs": [],
-                    "channel": "",
-                    "channels": []
-                    }
-        
-    except Exception as e:
-        logger.warning(f"ERROR: Unable to make base importData dict: {e}")
-        return {}
-    
-    #   Combines the two different keys from Assets (type) or Shots (itemType)
-    for key in ["itemType", "type"]:
-        if key in context:
-            importData["itemType"] = context[key]
-
-    #   Add additiona items if they exist
-    for key in ["aov", "sequence", "shot", "asset"]:
-        if key in context:
-            importData[key] = context[key]
-
-    files = []
-
-    #   For "3drenders" and "external media"
-    if mediaType in ["3drenders", "externalMedia"]:
-        try:
-            #   Iterate through both dicts to extract needed data
-            for aovItem, sourceItem in zip(aovDict, sourceData):
-                #   Add mediaType to each aovItem
-                aovItem["mediaType"] = mediaType
-                #   Get file list for each aov, and get first file
-                filesList = core.mediaProducts.getFilesFromContext(aovItem)
-                basefile = filesList[0]
-
-                #   Get file extension
-                if "extension" in context:
-                    extension = context["extension"]
-                else:
-                    _, extension = os.path.splitext(basefile)
-
-                #   Use framerange from sourceData if it exists (sequences)
-                if type(sourceItem[1]) == int:
-                    frame_start = sourceItem[1]
-                    frame_end = sourceItem[2]
-
-                #   Use video duration for video formats
-                elif extension in core.media.videoFormats:
-                        duration = core.media.getVideoDuration(basefile)
-                        frame_start = 1
-                        frame_end = duration
-
-                #   For Stills Images
-                else:
-                    frame_start = 1
-                    frame_end = 1
-
-                #   Make dict for each AOV
-                fileDict = {
-                    "basefile": basefile,
-                    "identifier": context["identifier"],
-                    "aov": aovItem["aov"],
-                    "version": context["version"],
-                    "frame_start": frame_start,
-                    "frame_end": frame_end,
-                }
-
-                if "channel" in context:
-                    fileDict["channel"] = context["channel"]
-
-                #   Add dict to files list
-                files.append(fileDict)
-
-        except Exception as e:
-            logger.warning(f"ERROR: Unable to generate file list for {mediaType}:\n{e}")
-            return None
-
-    #   For 2drenders:
-    else:
-        try:
-            sourceData = sourceData[0]
-            
-            #   Get file list and get first file
-            filesList = core.mediaProducts.getFilesFromContext(context)
-            basefile = filesList[0]
-
-            #   Get file extension
-            if "extension" in context:
-                extension = context["extension"]
-            else:
-                _, extension = os.path.splitext(basefile)
-
-            #   Use framerange from sourceData if it exists (sequences)
-            if type(sourceData[1]) == int:
-                frame_start = sourceData[1]
-                frame_end = sourceData[2]
-
-            #   Use video duration for video formats
-            elif extension in core.media.videoFormats:
-                    duration = core.media.getVideoDuration(basefile)
-                    frame_start = 1
-                    frame_end = duration
-
-            #   For Stills Images
-            else:
-                frame_start = 1
-                frame_end = 1
-
-            #   Make dict for each AOV
-            fileDict = {
-                "basefile": basefile,
-                "identifier": context["identifier"],
-                "version": context["version"],
-                "frame_start": frame_start,
-                "frame_end": frame_end,
-            }
-
-            if "channel" in context:
-                fileDict["channel"] = context["channel"]
-
-            files.append(fileDict)
-
-        except Exception as e:
-            logger.warning(f"ERROR: Unable to generate file list for {mediaType}:\n{e}")
-            return None
-
-    # Add the files to the importData
-    importData["files"] = files
-
-    #   Add additional data if exist
-    importData["extension"] = extension
-
-    try:
-        channels = core.media.getLayersFromFile(basefile)
-        importData["channels"] = channels
-
-    except Exception as e:
-        logger.warning(f"ERROR: Unable to add channel data to importData: {e}")
-
-    if "versionPaths" in context:
-        importData["versionPaths"] = context["versionPaths"]
-
-    if "redirect" in context:
-        importData["redirect"] = context["redirect"]
-
-    if importData["mediaType"] in ["3drenders", "external"]:
-        try:
-            importData["aovs"] = getAovNamesFromAovDict(aovDict)
-        except Exception as e:
-            logger.warning(f"ERROR: Unable to get AOV names list: {e}")
-
-    return importData
-
-
-#   Converts Data Stored in the tool to a Prism Context Structure
 def convertToolDataToPrismData(toolData:dict[str, Any]) -> dict[str, Any]:
-    '''Convert stored Fusion tool data into a Prism context dictionary.
+    '''Converts Data Stored in the tool to a Prism Context Structure.
 
     Args:
         toolData (dict): Prism data stored on a Fusion tool.
@@ -507,6 +324,7 @@ def convertToolDataToPrismData(toolData:dict[str, Any]) -> dict[str, Any]:
     Returns:
         dict: A copy with Prism context keys and Fusion-specific keys removed.
     '''
+
     pData = toolData.copy()
 
     if "mediaId" in toolData:
@@ -523,30 +341,6 @@ def convertToolDataToPrismData(toolData:dict[str, Any]) -> dict[str, Any]:
     return pData
 
 
-#   Return File data based on desired AOV
-def getFileDataFromAOV(fileList:list[Any], aov:str) -> dict[str, Any]:
-    '''Find the file record for an AOV, or use the only available record.
-
-    Args:
-        fileList (list): File data records to search.
-        aov (str): AOV name to match when multiple records exist.
-
-    Returns:
-        dict or None: The matching record, or None if no record matches.
-    '''
-    #   If list is one item, jut return the item
-    if len(fileList) == 1:
-        return fileList[0]
-    
-    #   Iterate through list to find matching AOV
-    for fileData in fileList:
-        if "aov" in fileData:
-            if fileData["aov"] == aov:
-                return fileData
-            
-    return None
-
-
 def compareVersions(origVerRecord:dict[str, Any], updateVerRecord:dict[str, Any]) -> Tuple[bool, str]:
     '''Compare version numbers and frame ranges for an update message.
 
@@ -557,6 +351,7 @@ def compareVersions(origVerRecord:dict[str, Any], updateVerRecord:dict[str, Any]
     Returns:
         list: A changed flag and message data; on failure, ``[False, "ERROR"]``.
     '''
+
     try:
         #   Get original version
         origVer_str = origVerRecord["version"]
@@ -609,37 +404,111 @@ def compareVersions(origVerRecord:dict[str, Any], updateVerRecord:dict[str, Any]
         return [False, "ERROR"]
 
 
-###############################
-########   COLORS      ########
+#################################
+########   PATHS         ########
 
-def calculateLuminance(color:dict[str, Any]) -> float:
-    '''Calculate luminance from an RGB color.
-
-    Args:
-        color (dict): Color containing R, G, and B values.
-
-    Returns:
-        float: Weighted luminance, or 0.4 if the color cannot be read.
-    '''
-    try:
-        r,g,b = color['R'], color['G'], color['B']
-        # No need for normalization if RGB values are already in [0, 1]
-        luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        return luminance
-    except:
-        logger.warning("ERROR:  Unable to calculate luminance")
-        return 0.4
-    
-
-def isBgBright(color:dict[str, Any], threshold: float=0.5) -> bool:
-    '''Compare a color's luminance with a brightness threshold.
+def getCompKey(path: str) -> str:
+    '''Normalize a comp path so it can be compared.
 
     Args:
-        color (dict): Color containing R, G, and B values.
-        threshold (float): Luminance above which the color is bright.
+        path (str): Comp file path.
 
     Returns:
-        bool: True if the calculated luminance exceeds the threshold.
+        str: The normalized path, or an empty string without a path.
     '''
-    luminance = calculateLuminance(color)
-    return luminance > threshold
+
+    return os.path.normcase(os.path.normpath(path)) if path else ""
+
+
+#################################
+########   PRODUCT BROWSER  #####
+
+####	This is cover a small bug in Prism 2.1.5 -- Maybe can be removed in future versions
+####	The calls are from fus_Object3d_Import.py, fus_USD_Import.py, fus_Legacy3D_Import.py
+def selectInProductBrowser(core:"PrismCore", productBrowser: Any, importPath: str):
+    '''Preselect an imported product version in Prism's Product Browser.
+
+    Prism can discard its own navigation target while a shot list is still
+    loading. These targets are applied once the product and version lists load.
+
+    Args:
+        core: Prism core.
+        productBrowser: Product Browser that has not been executed yet.
+        importPath (str): Currently imported product file.
+    '''
+
+    if not importPath:
+        return
+
+    data = core.paths.getCachePathData(importPath)
+    if not data.get("product"):
+        return
+
+    productBrowser.identifierToSelect = data["product"]
+    productBrowser.versionToSelect = data.get("version")
+
+
+#################################
+########  IMPORT VERSIONS  ######
+
+def replaceImportVersionCheck(core:"PrismCore", newCheck: Any):
+    '''Use another function for Prism's scene-open import version check.
+
+    Args:
+        core: Prism core.
+        newCheck: Function accepting the optional sanity check settings.
+    '''
+
+    sanities = core.sanities
+    for check in sanities.checksToRun["onSceneOpen"]["checks"]:
+        if check["function"] == sanities.checkImportVersions:
+            check["function"] = newCheck
+
+
+def getOutdatedImports(core:"PrismCore") -> list[Any]:
+    '''Get the import states which are not using the latest version.
+
+    Args:
+        core: Prism core.
+
+    Returns:
+        list: Tuples of state item, current version name and latest version name.
+    '''
+
+    sm = core.getStateManager()
+    outdated = []
+    for state in getattr(sm, "states", []):
+        if state.ui.listType != "Import" or not hasattr(state.ui, "checkLatestVersion"):
+            continue
+
+        versions = state.ui.checkLatestVersion()
+        if not versions:
+            continue
+
+        current, latest = versions
+        names = [current.get("version"), latest.get("version")]
+        if not all(names) or names[0] == names[1]:
+            continue
+
+        paths = [state.ui.getImportPath(), latest.get("path")]
+        names = [core.products.getMasterVersionLabel(p) if n == "master" else n for n, p in zip(names, paths)]
+        outdated.append((state, *names))
+
+    return outdated
+
+
+def makeNewVersionsMsg(outdated: list[Any]) -> str:
+    '''Format the popup text for imports with newer versions.
+
+    Args:
+        outdated (list): Tuples returned by getOutdatedImports().
+
+    Returns:
+        str: The popup message.
+    '''
+
+    msg = "For the following imports there is a newer version available:\n\n"
+    for state, current, latest in outdated:
+        msg += f"{state.text(0)}\n    current: {current}\n    latest: {latest}\n\n"
+
+    return msg + "Please update the imports in the State Manager."

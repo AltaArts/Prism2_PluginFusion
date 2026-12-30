@@ -49,14 +49,13 @@
 
 import os
 import sys
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
+from typing import TYPE_CHECKING, Any, Optional
 
 # Add parent directories to Python path
 current_dir = os.path.dirname(os.path.abspath(__file__))
 scripts_dir = os.path.dirname(current_dir)  # Scripts directory
 sys.path.append(scripts_dir)
 
-import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
 if TYPE_CHECKING:
@@ -219,6 +218,7 @@ class Legacy3D_ImportClass(object):
         Args:
             stateMode (str): The state mode to set for the import node.
       '''
+        
         self.stateMode = stateMode
         self.l_class.setText(stateMode)
 
@@ -421,7 +421,7 @@ class Legacy3D_ImportClass(object):
             self.core.parentWindow(ts)
 
             ####	This is cover a small bug in Prism 2.1.5 -- Maybe can be removed in future versions
-            self.fuseFuncts.selectInProductBrowser(ts, self.getImportPath())
+            Helper.selectInProductBrowser(self.core, ts, self.getImportPath())
 
         ts.exec_()
         importPath = ts.productPath

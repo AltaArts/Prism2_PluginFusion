@@ -48,7 +48,7 @@
 
 
 import os
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
+from typing import TYPE_CHECKING, Any, Optional
 
 from qtpy.QtCore import *
 from qtpy.QtGui import *
@@ -115,6 +115,7 @@ class Object3d_ImportClass(object):
         Returns:
             bool or None: False if initialization is cancelled or fails; otherwise None.
         '''
+        
         logger.debug("Initializing 3D object import", path=importPath, restored=stateData is not None)
         
         self.state = state
@@ -391,7 +392,7 @@ class Object3d_ImportClass(object):
             self.core.parentWindow(ts)
 
             ####	This is cover a small bug in Prism 2.1.5 -- Maybe can be removed in future versions
-            self.fuseFuncts.selectInProductBrowser(ts, self.getImportPath())
+            Helper.selectInProductBrowser(self.core, ts, self.getImportPath())
 
         ts.exec_()
         importPath = ts.productPath

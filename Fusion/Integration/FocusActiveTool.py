@@ -52,6 +52,8 @@
 #
 
 
+from typing import Any
+
 import Prism_Fusion_Bridge as Bridge
 
 logger = Bridge.getLogger("FOCUS TOOL")
@@ -111,7 +113,6 @@ def focusOnTool(comp: Any, tool: Any, scalefactor: float = 0.5):
     flow.SetBookmarkList(bookmarks)
 
 ########################
-from typing import Any
 
 def sm_view_FocusStateTool():
     '''Focus the active tool in the current Fusion composition, if present.'''

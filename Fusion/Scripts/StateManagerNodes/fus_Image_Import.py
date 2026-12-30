@@ -53,7 +53,7 @@ import re
 import subprocess
 import inspect
 from functools import wraps
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
+from typing import TYPE_CHECKING, Dict, Any, Optional
 
 
 from qtpy.QtCore import *
@@ -480,6 +480,7 @@ class Image_ImportClass(object):
         Returns:
             QImage: The resulting fallback QImage.
         '''
+
         return self.core.media.getFallbackQImage(big=big)
 
 
@@ -490,6 +491,7 @@ class Image_ImportClass(object):
         Returns:
             dict[str, Any]: The currently selected version.
         '''
+
         try:
             self.mediaBrowser = self.fuseFuncts.mediaChooser.w_browser
             self.mediaPlayer = self.mediaBrowser.w_preview.mediaPlayer
@@ -509,6 +511,7 @@ class Image_ImportClass(object):
         Returns:
             list[Any]: The list of AOVs.
         '''
+
         try:
             return self.core.mediaProducts.getAOVsFromVersion(version)
         except Exception as e:
@@ -525,6 +528,7 @@ class Image_ImportClass(object):
         Returns:
             list[Any]: The list of image files.
         '''
+
         try:
             return self.fuseFuncts.core.mediaProducts.getFilesFromContext(aovItem)
         except Exception as e:
@@ -541,6 +545,7 @@ class Image_ImportClass(object):
         Returns:
             int: The number of frames in the video.
         '''
+
         try:
             return self.getVideoDuration_Fast(filepath)
         
@@ -559,6 +564,7 @@ class Image_ImportClass(object):
         Returns:
             int: The number of frames in the video.
         '''
+
         try:
             return self.fuseFuncts.core.media.getVideoDuration(filepath)
         except Exception as e:
@@ -575,6 +581,7 @@ class Image_ImportClass(object):
         Returns:
             int: The number of frames in the video.
         '''
+
         ffprobePath = os.path.normpath(self.getFFprobePath())
 
         kwargs = {
@@ -631,6 +638,7 @@ class Image_ImportClass(object):
         Returns:
             str: The path to the FFprobe executable.
         '''
+
         module_file = inspect.getfile(self.fuseFuncts.__class__)
         pluginDir = os.path.dirname(os.path.abspath(module_file))       
 
@@ -652,6 +660,7 @@ class Image_ImportClass(object):
         Args:
             stateMode (str): Mode to display and save.
         '''
+
         self.stateMode = stateMode
         self.l_class.setText(stateMode)
 
@@ -860,6 +869,7 @@ class Image_ImportClass(object):
     @err_catcher(name=__name__)
     def setToolTips(self):
         '''Describe the image import, selection, and AOV controls.'''
+        
         tip = ("Sets the color of the\n"
                "Tools in the Fusion Comp")
         self.cb_taskColor.setToolTip(tip)
@@ -924,6 +934,7 @@ class Image_ImportClass(object):
         Returns:
             True on success, False on failure, or a cancellation or empty marker.
         '''
+
         with self.core.waitPopup(self.core, "Opening Media Browser..."):
             self.createMediaChooser()
 
@@ -994,6 +1005,7 @@ class Image_ImportClass(object):
         Args:
             selResult: Selection type and media data from the chooser.
         '''
+
         self.selResult = selResult  # Save the selected media
         
 
@@ -1002,6 +1014,7 @@ class Image_ImportClass(object):
     @_batchStateSaves
     def refresh(self):
         '''Refresh the AOV tree, status, thumbnail, and tooltips.'''
+
         self.updateAovChnlTree()
         self.updateUi()
         # self.createAovThumbs()                #   DISABLED WHILE THREADING NOT WORKING
@@ -1014,6 +1027,7 @@ class Image_ImportClass(object):
     @_batchStateSaves
     def updateUi(self):
         '''Refresh version labels and status, then save the state.'''
+
         versions = self.checkLatestVersion()
 
         if not versions:
@@ -1072,6 +1086,7 @@ class Image_ImportClass(object):
     @err_catcher(name=__name__) 
     def setStateColor(self):
         '''Update the state and button colors from version and AOV status.'''
+
         #   Defaults
         statusColor = COLOR_BLACK
         tip = ""
@@ -1112,6 +1127,7 @@ class Image_ImportClass(object):
     @err_catcher(name=__name__)
     def populateTaskColorCombo(self):
         '''Populate the task color selector with Fusion's configured colors.'''
+
         #   Clear existing items
         self.cb_taskColor.clear()
 
@@ -1137,6 +1153,7 @@ class Image_ImportClass(object):
     @_batchStateSaves
     def updateAovChnlTree(self):
         '''Rebuild the AOV and channel tree from the current import data.'''
+
         #   Setup UI
         self.lw_objects.setHeaderHidden(True)
         self.lw_objects.setMinimumHeight(350)
@@ -1257,6 +1274,7 @@ class Image_ImportClass(object):
         Args:
             item: AOV tree item to initialize.
         '''
+
         # Make item checkable
         item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
 
@@ -1281,6 +1299,7 @@ class Image_ImportClass(object):
         Args:
             item: Collapsed AOV tree item.
         '''
+
         if QApplication.keyboardModifiers() == Qt.ShiftModifier:
             self.recursivelyCollapse(item)
 
@@ -1292,6 +1311,7 @@ class Image_ImportClass(object):
         Args:
             item (QTreeWidgetItem): Expanded AOV tree item.
         '''
+        
         if QApplication.keyboardModifiers() == Qt.ControlModifier:
             self.recursivelyExpand(item)
 
@@ -1303,6 +1323,7 @@ class Image_ImportClass(object):
         Args:
             item: Parent tree item.
         '''
+
         for i in range(item.childCount()):
             child = item.child(i)
             self.lw_objects.collapseItem(child)
@@ -1316,6 +1337,7 @@ class Image_ImportClass(object):
         Args:
             item: Parent tree item.
         '''
+
         for i in range(item.childCount()):
             child = item.child(i)
             self.lw_objects.expandItem(child)
@@ -1332,6 +1354,7 @@ class Image_ImportClass(object):
             item: Clicked tree item.
             column: Clicked tree column.
         '''
+
         #   Get current checked state
         current_checked = self.getItemChecked(item)
         #   Reverse the checked state
@@ -1358,6 +1381,7 @@ class Image_ImportClass(object):
         Args:
             item: Changed AOV tree item.
         '''
+
         checked = self.getItemChecked(item)
         item.setData(0, ITEM_ROLE_CHECKBOX, checked)
 
@@ -1382,6 +1406,7 @@ class Image_ImportClass(object):
             item: Parent tree item.
             checked: Check state to apply.
         '''
+
         for row in range(item.childCount()):
             child_item = item.child(row)
             self.setItemChecked(child_item, checked)
@@ -1397,6 +1422,7 @@ class Image_ImportClass(object):
         Args:
             item: Tree item whose parent should be updated.
         '''
+
         parent = item.parent()
         #   Stop at the root parent
         if not parent:
@@ -1436,6 +1462,7 @@ class Image_ImportClass(object):
         Returns:
             list: Matching tree items.
         '''
+
         items = []
 
         def _recursiveCollect(item: Any):
@@ -1456,6 +1483,7 @@ class Image_ImportClass(object):
     @err_catcher(name=__name__)
     def updateAovStatus(self):
         '''Compare checked AOVs with Fusion Loaders and update status colors.'''
+
         comp = self.fuseFuncts.getCurrentComp()
 
         try:
@@ -1555,12 +1583,14 @@ class Image_ImportClass(object):
     @err_catcher(name=__name__)                     #   TODO
     def refreshTips(self):
         '''Refresh the state thumbnail tooltip.'''
+
         self.setStateThumbToolTip()
 
     
     @err_catcher(name=__name__)                     #   TODO - add more data to tooltip
     def setStateThumbToolTip(self):
         '''Display the state UID in the thumbnail tooltip.'''
+
         tip = f"State UUID: {self.stateUID}"
         self.l_thumb.setToolTip(tip)
 
@@ -1587,6 +1617,7 @@ class Image_ImportClass(object):
         Returns:
             The loaded or fallback QImage.
         '''
+
         fallbackImg = self.getFallbackQImage()
 
         try:
@@ -1626,6 +1657,7 @@ class Image_ImportClass(object):
         Returns:
             The image, width, and height, or an empty string on load failure.
         '''
+
         try:
             fallbackQimage = self.getFallbackQImage()
         except:
@@ -1656,6 +1688,7 @@ class Image_ImportClass(object):
     @err_catcher(name=__name__)
     def createStateThumbnail(self):
         '''Display a fallback thumbnail and prepare the state preview image.'''
+
         if not hasattr(self, 'l_thumb'):
             logger.warning("ERROR: QLabel 'l_thumb' not found in UI")
             return
@@ -1937,6 +1970,7 @@ class Image_ImportClass(object):
         Args:
             data (dict): Saved state and import data.
         '''
+
         self.importData = data
 
         if "statename" in data:
@@ -1977,6 +2011,7 @@ class Image_ImportClass(object):
             True on success, an empty marker when no version exists, or an
             empty dictionary when the base data cannot be built.
         '''
+
         if not context:
             logger.warning("ERROR: There are no Versions for this Media Identifier")
             self.core.popup("There are no Versions for this Media Identifier")
@@ -2099,7 +2134,7 @@ class Image_ImportClass(object):
 
         if importData["mediaType"] in ["3drenders", "external"]:
             try:
-                importData["aovs"] = self.getAovNamesFromAovDict(aovDict)
+                importData["aovs"] = Helper.getAovNamesFromAovDict(aovDict)
             except Exception as e:
                 logger.warning(f"ERROR: Unable to get AOV names list: {e}")
 
@@ -2138,6 +2173,7 @@ class Image_ImportClass(object):
         Returns:
             list: Source path, first frame, and last frame for each source.
         '''
+
         sourceData = []
 
         if sources is not None:
@@ -2201,6 +2237,7 @@ class Image_ImportClass(object):
         Returns:
             tuple: Sequence name and its files.
         '''
+
         #   Handle
         if self.getLinkedFilepath(sourceDir):
             files = self.getLinkedFilepath(sourceDir)
@@ -2228,32 +2265,13 @@ class Image_ImportClass(object):
         Returns:
             list or None: Redirect contents in a list, or None without a redirect.
         '''
+
         redirectFile = os.path.join(sourceDir, "REDIRECT.txt")
         if os.path.exists(redirectFile):
             with open(redirectFile, "r") as rdFile:
                 files = [rdFile.read()]
             return files
         else:
-            return None
-
-
-    @err_catcher(name=__name__)
-    def getAovNamesFromAovDict(self, aovDict:list[Any]) -> list[Any]:
-        '''Extract AOV names from media context entries.
-
-        Args:
-            aovDict (list): AOV context entries.
-
-        Returns:
-            list or None: AOV names, or None if extraction fails.
-        '''
-        try:
-            aovNames = []
-            for aovItem in aovDict:
-                aovNames.append(aovItem["aov"])
-            return aovNames
-        except:
-            logger.warning(f"ERROR:  Unable to get AOV names from : {aovDict}")
             return None
 
 
@@ -2265,6 +2283,7 @@ class Image_ImportClass(object):
             item: Tree item to update.
             data: Import data to store.
         '''
+
         item.setData(0, ITEM_ROLE_DATA, data)
 
 
@@ -2275,6 +2294,7 @@ class Image_ImportClass(object):
         Args:
             item: Tree item to read.
         '''
+
         return item.data(0, ITEM_ROLE_DATA)
     
 
@@ -2287,6 +2307,7 @@ class Image_ImportClass(object):
             item: Tree item to update.
             checked: String or Qt check state to apply.
         '''
+
         if isinstance(checked, str):
             checked_str = checked
             checked_qt = self.strToQtChecked(checked)
@@ -2317,16 +2338,15 @@ class Image_ImportClass(object):
         Args:
             item: Tree item to read.
         '''
+
         checked_raw = item.data(0, ITEM_ROLE_CHECKBOX)
         if not checked_raw:
             return None
         
         if isinstance(checked_raw, str):
             checked_str = checked_raw
-            checked_qt = self.strToQtChecked(checked_raw)
         elif isinstance(checked_raw, Qt.CheckState):
             checked_str = self.qtCheckedToStr(checked_raw)
-            checked_qt = checked_raw
         else:
             return None
 
@@ -2343,6 +2363,7 @@ class Image_ImportClass(object):
         Returns:
             str: The corresponding check state string.
         '''
+
         if isinstance(checked_qt, Qt.CheckState):
             if checked_qt == Qt.Checked:
                 checked_str = "checked"
@@ -2367,6 +2388,7 @@ class Image_ImportClass(object):
         Returns:
             The corresponding Qt check state, or an error marker for non-strings.
         '''
+
         if isinstance(checked_str, str):
             if checked_str == "checked":
                 checked_qt = Qt.Checked
@@ -2389,22 +2411,14 @@ class Image_ImportClass(object):
             item: Tree item to update.
             color: Color to store.
         '''
+
         item.setData(0, ITEM_ROLE_COLOR, color)
-
-
-    @err_catcher(name=__name__)
-    def getItemStatusColor(self, item: Any) -> Any:
-        '''Return the status color stored on an AOV tree item.
-
-        Args:
-            item: Tree item to read.
-        '''
-        return item.data(0, ITEM_ROLE_COLOR)
     
 
     @err_catcher(name=__name__)
     def getCheckedItemsData(self) -> Any:
         '''Return import data for checked leaf items in the AOV tree.'''
+
         selItemData = []
         selItems = self.getAllItems(useChecked=True, aovs=True)
         if selItems:
@@ -2426,6 +2440,7 @@ class Image_ImportClass(object):
         Returns:
             The matching file data, or None if no match exists.
         '''
+
         itemData = self.getItemData(item)
         if not itemData:
             return None
@@ -2451,6 +2466,7 @@ class Image_ImportClass(object):
         Returns:
             The matching tree item, or None if no match exists.
         '''
+
         keys = ["aov", "channel", "identifier", "itemType", 
                 "mediaType", "project_name", "sequence", "shot", "asset", "type"]
 
@@ -2481,6 +2497,7 @@ class Image_ImportClass(object):
         Returns:
             str or None: Extension, or None if it cannot be determined.
         '''
+
         try:
             if basefile:
                 _, extension = os.path.splitext(basefile)
@@ -2514,6 +2531,7 @@ class Image_ImportClass(object):
         Args:
             color (str): Name in the Fusion tools color dictionary.
         '''
+
         comp = self.fuseFuncts.getCurrentComp()
 
         try:
@@ -2549,6 +2567,7 @@ class Image_ImportClass(object):
     @err_catcher(name=__name__)
     def focusView(self):
         '''Focus the flow view on the first versioned tool for this state.'''
+
         comp = self.fuseFuncts.getCurrentComp()
 
         try:
@@ -2569,6 +2588,7 @@ class Image_ImportClass(object):
     @err_catcher(name=__name__)
     def selectTools(self):
         '''Select this state's tools in the Fusion flow view.'''
+
         try:
             #   Get Fusion objects
             comp = self.fuseFuncts.getCurrentComp()
@@ -2605,6 +2625,7 @@ class Image_ImportClass(object):
         Returns:
             Whether the import proceeded, or None if it could not proceed.
         '''
+
         logger.debug("Importing image media", path=path, update=update)
         result = True
         if self.stateManager.standalone:
@@ -2680,6 +2701,7 @@ class Image_ImportClass(object):
             updateMsgList: Update message rows to display.
             parent: Optional parent widget.
         '''
+
         parent = parent or getattr(self.core, "messageParent", None)
 
         dialog = UpdateDialog(updateMsgList, parent)
@@ -2694,6 +2716,7 @@ class Image_ImportClass(object):
         Args:
             refreshUi (bool): Refresh version status after importing.
         '''
+
         #   Make Copy of Import Data
         importData = self.importData.copy()
 
@@ -2805,6 +2828,7 @@ class Image_ImportClass(object):
         Returns:
             bool or None: False if no items are selected; otherwise None.
         '''
+
         importData = self.importData.copy()
 
         selItemData = []
@@ -2842,6 +2866,7 @@ class Image_ImportClass(object):
         Returns:
             tuple or None: Current and latest version data, or None on failure.
         '''
+
         try:
             path = self.getImportPath()
             curVerData = {"version": self.importData["version"], "path": path}
@@ -2884,6 +2909,7 @@ class Image_ImportClass(object):
         Returns:
             True on success, False on failure, or the empty-version marker.
         '''
+
         importIdentifier = self.importData.copy()
 
         if setChecked:
@@ -2939,6 +2965,7 @@ class Image_ImportClass(object):
         Args:
             item: State item supplied by the deletion callback.
         '''
+
         comp = self.fuseFuncts.getCurrentComp()
 
         if not self.core.uiAvailable:
@@ -2960,6 +2987,7 @@ class Image_ImportClass(object):
     @err_catcher(name=__name__)
     def getStateProps(self) -> Any:
         '''Update and return the import data saved by the State Manager.'''
+
         self.importData["statename"] = self.e_name.text()
         self.importData["statemode"] = self.stateMode
         self.importData["filepath"] = self.getImportPath()
@@ -3085,6 +3113,7 @@ class ReadMediaDialog(QDialog):
         Args:
             event: Qt show event.
         '''
+
         super(ReadMediaDialog, self).showEvent(event)
 
         player = self.chooserGlPlayer
@@ -3102,6 +3131,7 @@ class ReadMediaDialog(QDialog):
         Args:
             event: Qt hide event.
         '''
+
         super(ReadMediaDialog, self).hideEvent(event)
 
         player = self.chooserGlPlayer
@@ -3119,6 +3149,7 @@ class ReadMediaDialog(QDialog):
         Args:
             button: Clicked button or selection action.
         '''
+
         if button == "select" or button.text() == "Import Selected":
             self.handelImportButton()
         elif button.text() == "Import Custom":
@@ -3135,6 +3166,7 @@ class ReadMediaDialog(QDialog):
     #   Handles if the Import Selected buton clicked
     def handelImportButton(self):
         '''Load the selected version or import multiple selected identifiers.'''
+
         selectedItems = self.w_browser.tw_identifier.selectedItems()
 
         if len(selectedItems) == 0:
@@ -3171,6 +3203,7 @@ class ReadMediaDialog(QDialog):
         Args:
             pos: Context-menu position in the identifier tree.
         '''
+
         selectedItems = self.w_browser.tw_identifier.selectedItems()
 
         rcmenu = QMenu(self)
@@ -3190,6 +3223,7 @@ class ReadMediaDialog(QDialog):
         Args:
             selectedItems (list): Selected identifier tree items.
         '''
+
         #   Close Dialogue
         self.reject()
 
@@ -3214,6 +3248,7 @@ class ReadMediaDialog(QDialog):
             item: Identifier tree item.
             column: Optional column supplied by the signal.
         '''
+
         #   Get Item Data
         data = item.data(0, Qt.UserRole)
 
@@ -3235,6 +3270,7 @@ class ReadMediaDialog(QDialog):
         Args:
             item: Version item supplied by the signal.
         '''
+        
         data = self.w_browser.getCurrentSource()
 
         if not data:

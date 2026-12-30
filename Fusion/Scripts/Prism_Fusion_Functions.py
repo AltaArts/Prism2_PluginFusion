@@ -51,11 +51,9 @@ import os
 import sys
 import json
 import platform
-import re
 import math
 import glob
 import shutil
-import time
 from collections import defaultdict
 from typing import TYPE_CHECKING, Optional, Any, Dict
 
@@ -81,7 +79,6 @@ if TYPE_CHECKING:
 	from PrismCore import PrismCore
 	from ProjectScripts.StateManager import StateManager
 	from ProjectScripts.ProjectBrowser import ProjectBrowser
-	from ProjectScripts.MediaBrowser import MediaBrowser, MediaPlayer
 	from StateManagerNodes.fus_Image_Import import Image_ImportClass
 
 
@@ -109,17 +106,14 @@ class Prism_Fusion_Functions(object):
 		self.comp:Composition_ = None # This comp is used by the stateManager to avoid overriding the state data on wrong comps
 		
 		self.MP_stateManager:StateManager = None # Reference to the stateManager to be used on the monkeypatched functions.
-
 		self.mediaChooser = None
 
+		self.checkedComps = set() # Comp files whose imports have been checked since they were opened.
+		self.compWatcher = None
+		self.checkingComp = False
+
 		self.popup = None # Reference of popUp dialog that shows before opening a window when it takes some time.
-		self.listener = None
-		
-		self.saveUI = None
-		self.smUI = None
 		self.smLayout = None # State Manager window layout from earlier in this session.
-		self.pbUI = None
-		self.prefUI = None
 
 		#	Fixes OIIO DLL Error in Fusion Prism
 		Helper.forcePrismOiioDlls(self.core, self.prismRoot)
@@ -314,6 +308,11 @@ class Prism_Fusion_Functions(object):
 		origin.timer.stop()
 		origin.startAutosaveTimer()
 
+		#	Fusion does not notify the external Prism process when a comp is opened.
+		self.compWatcher = QTimer()
+		self.compWatcher.timeout.connect(self.checkOpenedComp)
+		self.compWatcher.start(2000)
+
 
 
 	##########################################################
@@ -365,7 +364,11 @@ class Prism_Fusion_Functions(object):
 		'''
 		logger.debug("Saving Fusion scene", path=filepath)
 		curComp = self.getCurrentComp()
-		return Fus.saveScene(curComp, filepath, details)
+		result = Fus.saveScene(curComp, filepath, details)
+		if result:
+			#	A version saved from an open comp is not a newly opened comp.
+			self.checkedComps.add(Helper.getCompKey(filepath))
+		return result
 	
 
 	@err_catcher(name=__name__)
@@ -493,7 +496,6 @@ class Prism_Fusion_Functions(object):
 		Args:
 			origin: Project Browser window.
 		'''
-		self.pbUI = origin
 		origin.setWindowIcon(QIcon(self.prismAppIcon))
 	
 
@@ -514,7 +516,7 @@ class Prism_Fusion_Functions(object):
 		Args:
 			origin: Project Browser window.
 		'''
-		self.pbUI = None
+		pass
 
 
 	@err_catcher(name=__name__)
@@ -661,7 +663,6 @@ class Prism_Fusion_Functions(object):
 		Args:
 			origin: State Manager window.
 		'''
-		self.smUI = origin
 
 		if not getattr(origin, "fusionLayoutApplied", False):
 			origin.fusionLayoutApplied = True
@@ -720,7 +721,6 @@ class Prism_Fusion_Functions(object):
 			"listSplitter": origin.splitter_2.saveState(),
 			"importExpanded": origin.gb_import.isChecked(),
 		}
-		self.smUI = None
 
 
 	@err_catcher(name=__name__)
@@ -912,16 +912,123 @@ class Prism_Fusion_Functions(object):
 
 	@err_catcher(name=__name__)
 	def sceneOpen(self, origin: Any):
-		'''Provide the currently unused scene-open callback.
-		Called from core.sceneOpen()
+		'''Prepare Prism's scene-open checks for the current comp.
+		Called from core.sceneOpen() before the states are loaded.
 
 		Args:
 			origin: Prism callback origin.
 		'''
 
-		# if self.core.shouldAutosaveTimerRun():
-		# 	origin.startAutosaveTimer()
-		pass
+		#	Prism's import check only finds newer products, not media.
+		Helper.replaceImportVersionCheck(self.core, self.checkImportVersions)
+
+		comp = self.getCurrentComp()
+		if comp:
+			self.comp = comp
+			self.checkedComps.add(Helper.getCompKey(Fus.getCurrentFileName(comp)))
+
+
+	###################################################
+	#              IMPORT VERSION CHECK               #
+	###################################################
+
+	@err_catcher(name=__name__)
+	def checkOpenedComp(self):
+		'''Load the states of a newly opened comp, which runs their auto-updates,
+		and report the imports which have newer versions.
+		'''
+
+		if self.checkingComp or self.core.status != "loaded" or QApplication.activeModalWidget():
+			return
+
+		try:
+			openComps = {Helper.getCompKey(Fus.getCurrentFileName(c)) for c in self.fusion.GetCompList().values()}
+		except Exception as e:
+			logger.debug(f"Unable to query the open comps:\n{e}")
+			return
+
+		comp = self.getCurrentComp()
+		path = Helper.getCompKey(Fus.getCurrentFileName(comp))
+
+		#	Forget closed comps, so they are checked again when reopened.
+		self.checkedComps &= openComps
+		if not path or path in self.checkedComps:
+			return
+
+		self.checkedComps.add(path)
+		self.checkingComp = True
+		try:
+			#	Leaves comps without Prism imports untouched.
+			if Fus.getImportPaths(comp) in (False, "[]"):
+				return
+
+			logger.debug("Checking imports of opened comp", path=path)
+			#	Set before the states load, so they belong to this comp.
+			self.comp = comp
+			if self.core.stateManager(openUi=self.core.isStateManagerOpen(), reload_module=True):
+				self.checkImportVersions()
+		except Exception as e:
+			logger.warning(f"ERROR: Failed to check the imports of the opened comp:\n{e}")
+		finally:
+			self.checkingComp = False
+
+
+	@err_catcher(name=__name__)
+	def checkImportVersions(self, settings: Optional[dict] = None):
+		'''Show the imports with newer versions. Replaces Prism's scene-open check.
+
+		Args:
+			settings (dict): Optional Prism sanity check settings.
+		'''
+
+		settings = settings or {}
+		if self.core.getConfig("globals", "check_import_versions") is False:
+			return
+
+		outdated = Helper.getOutdatedImports(self.core)
+		if not outdated:
+			return
+
+		if settings.get("accept", False):
+			self.onImportVersionsClicked(settings.get("value", "Update all"))
+			return
+
+		compKey = Helper.getCompKey(self.getCurrentFileName())
+		self.core.sanities.queueOrShowNotification(
+			Helper.makeNewVersionsMsg(outdated),
+			title="New versions available",
+			buttons=["Update all", "Open State Manager", "Skip"],
+			escapeButton="Skip",
+			default="Skip",
+			callback=lambda button: self.onImportVersionsClicked(button, compKey),
+		)
+
+
+	@err_catcher(name=__name__)
+	def onImportVersionsClicked(self, button: Any, compKey: Optional[str] = None):
+		'''Handle the buttons of the new-versions popup.
+
+		Args:
+			button: Clicked button or its text.
+			compKey (str): Comp the popup was created for.
+		'''
+
+		result = button if self.core.isStr(button) else button.text()
+		if result == "Skip":
+			return
+
+		if compKey is not None and compKey != Helper.getCompKey(self.getCurrentFileName()):
+			self.core.popup("The current comp has changed. No imports were updated.")
+			return
+
+		if result == "Update all":
+			#	Prism's updateAllImportStates() would only import the checked AOVs of media states.
+			for state, _, _ in Helper.getOutdatedImports(self.core):
+				state.ui.importLatest(refreshUi=True, selectedStates=False)
+
+		elif result == "Open State Manager":
+			sm = self.core.stateManager()
+			sm.gb_import.setChecked(True)
 
 
 	@err_catcher(name=__name__)
@@ -1148,7 +1255,7 @@ class Prism_Fusion_Functions(object):
 				origSaverList = self.origSaverStates("save", comp, origSaverList)
 
 				# Add a Saver tool to the composition
-				thumbSaver = Fus.addTool(comp, "Saver")
+				thumbSaver = Fus.addToolParked(comp, "Saver")
 
 				# Connect the Saver tool to the currently selected tool
 				thumbSaver.Input = thumbTool
@@ -1342,11 +1449,14 @@ class Prism_Fusion_Functions(object):
 				selTools = Fus.getSelectedTools(comp)
 
 				#	Add Saver to Comp
-				sv = Fus.addTool(comp, "Saver", toolData)
+				if not selTools:
+					sv = Fus.addTool(comp, "Saver", toolData)
 
-				#	Position Saver
-				if selTools:
+				#	Add out of the way, then connect and position by the selected tool
+				else:
+					sv = Fus.addToolParked(comp, "Saver", toolData)
 					try:
+						Fus.connectTools(selTools[0], sv)
 						#	Move Render Node to the Right of the scene	
 						Fus.setToolPosRelative(comp, sv, selTools[0], 3)
 						# Fus.stackToolsByType(comp, sv)
@@ -1901,17 +2011,11 @@ class Prism_Fusion_Functions(object):
 			sortNodes = True
 
 		try:
-			refX, refY = None, None
+			#	None lets Fusion place the first Loader, which the others then stack below
+			anchor = None
 			if sortNodes:
-				#	Start at the origin in an empty comp so all new Loaders are sorted together
-				refX, refY = 0, 0
-				refNode = Fus.findLeftmostLowerTool(comp, 0.5)
-				if refNode:
-					refX, refY = Fus.getToolPosition(comp, refNode)
-					refData = Fus.getToolData(refNode) or {}
-					if refNode.GetAttrs("TOOLS_RegID") != "Loader" or refData.get("listType") != "import2d":
-						#	Leave space for both wireless nodes and a gap to the existing flow.
-						refX -= 4.5 if addWireless else 1.5
+				#	Leave space for both wireless nodes and a gap to the existing flow.
+				anchor = Fus.getImportAnchor(comp, leftGap=10 if addWireless else 7)
 
 			newLoaders = []
 			failed = []
@@ -1951,9 +2055,14 @@ class Prism_Fusion_Functions(object):
 					#	Add Loader and configure
 					if len(orig_toolUID) == 0:
 						#	Import the image, each on its own row so the tools do not push each other away
-						rowY = refY + len(newLoaders) if refY is not None else None
-						ldr = self.addImage(comp, toolData, sortNodes, refX, rowY)
+						position = None
+						if anchor:
+							position = (anchor[0], anchor[1] + len(newLoaders))
+
+						ldr = self.addImage(comp, toolData, position)
 						if ldr:
+							if not anchor:
+								anchor = Fus.getToolPosition(comp, ldr)
 							newLoaders.append((itemLabel, ldr))
 						else:
 							failed.append(itemLabel)
@@ -2038,15 +2147,13 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def addImage(self, comp: Any, toolData: Any, sortNodes: bool, refX: Optional[float]=None, refY: Optional[float]=None) -> Any:
+	def addImage(self, comp: Any, toolData: Any, position: Optional[tuple[float, float]]=None) -> Any:
 		'''Create and configure a Loader.
 
 		Args:
 			comp: Fusion composition.
 			toolData: Loader configuration and media data.
-			sortNodes (bool): Position the Loader using the reference coordinates.
-			refX (float): Optional horizontal reference position.
-			refY (float): Optional vertical reference position.
+			position (tuple): FlowView position, or None for Fusion's default placement.
 
 		Returns:
 			The Loader, or False if creation fails.
@@ -2054,9 +2161,11 @@ class Prism_Fusion_Functions(object):
 		flow = comp.CurrentFrame.FlowView
 
 		try:
-			if sortNodes and refX is not None and refY is not None:
-				#	Add and configure Loader below so it will not mess up Flow
-				ldr = Fus.addTool(comp, "Loader", toolData, xPos=refX , yPos=refY + 0.5)
+			if position:
+				#	Add out of the way first so it will not mess up Flow
+				ldr = Fus.addToolParked(comp, "Loader", toolData)
+				if ldr:
+					Fus.setToolPosition(flow, ldr, position[0], position[1])
 			else:
 				#	Add and configure Loader without positiong
 				ldr = Fus.addTool(comp, "Loader", toolData)
@@ -2215,14 +2324,18 @@ class Prism_Fusion_Functions(object):
 				settingText = settingFile.read()
 
 			tools = {}
-			for inUID, outUID in wirelessUIDs:
+			for row, (inUID, outUID) in enumerate(wirelessUIDs):
 				#	Each macro needs uniquely named inner tools
 				innerName = f"CustomTool_{outUID}"
 				pasteSettings = bmd.readstring(settingText.replace("CustomTool1", innerName))
 				macro = pasteSettings["Tools"]["Wireless_OUT"]
 				macro["Tools"][f"{innerName}_1"]["Inputs"]["Image1"] = {
 					"__ctor": "Input", "SourceOp": "PrismIN_" + inUID, "Source": "Output"}
-				tools["PrismIN_" + inUID] = {"__ctor": "AutoDomain"}
+				#	Paste out of the way; setupWireless moves them to their Loader
+				macro["ViewInfo"] = {"__ctor": "GroupInfo", "Pos": Fus.getPasteParkingPos(row * 2)}
+				tools["PrismIN_" + inUID] = {
+					"__ctor": "AutoDomain",
+					"ViewInfo": {"__ctor": "OperatorInfo", "Pos": Fus.getPasteParkingPos(row * 2 + 1)}}
 				tools["PrismOUT_" + outUID] = macro
 
 			pasteSettings["Tools"] = tools
@@ -2395,8 +2508,6 @@ class Prism_Fusion_Functions(object):
 		imageImports:list = []
 		for item in items:
 			if item.ui.className == "Image_Import":
-				props = item.ui.getStateProps()
-				taskName = props["displayName"]
 				stateUID = item.ui.stateUID
 				imageImports.append(stateUID)
 		return imageImports
@@ -2424,14 +2535,13 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def sortLoaders(self, comp: Any, currentStateID: dict[str, Any]=None, getfeedback:bool=False, offset: float=1.5, flowThresh: int=100, toolThresh: int=3, horzGap: float=1.1, vertGap: int=1) -> Any:
+	def sortLoaders(self, comp: Any, currentStateID: dict[str, Any]=None, getfeedback:bool=False, flowThresh: int=100, toolThresh: int=3, horzGap: float=1.1, vertGap: int=1) -> Any:
 		'''Arrange Prism Loaders and their connected wireless tools in the flow.
 
 		Args:
 			comp: Fusion composition to sort.
 			currentStateID: Optional state UID not yet present in the manager.
 			getfeedback (bool): Show a completion popup.
-			offset (float): Offset below an unrelated reference Loader.
 			flowThresh (int): Horizontal distance limit for candidate Loaders.
 			toolThresh (int): Distance threshold for repositioning wireless output.
 			horzGap (float): Horizontal spacing between connected tools.
@@ -2440,31 +2550,28 @@ class Prism_Fusion_Functions(object):
 
 		flow = comp.CurrentFrame.FlowView
 
-		posRefNode = Fus.findLeftmostUpperTool(comp, toolType="Loader")
-		if not posRefNode:
-			return self.core.popup("Nothing to Sort", severity="info")
-		
 		stateuids:list = self.getImageStatesIDs()
 		# In case the state object has not been created and can't be listed or queried.
 		if currentStateID and not currentStateID in stateuids:
 			stateuids.append(currentStateID)
 
-		#   Get the left-most and bottom-most Loader within a threshold.
-		leftmostpos, bottommostpos = Fus.getToolPosition(comp, posRefNode)
-
-		#   We get only the loaders within a threshold from the leftmost and who were created by prism.
+		#   We get only the loaders who were created by prism.
 		try:
-			start=time.time()
-			loaders = [l for l in comp.GetToolList(False, "Loader").values()
+			prismLoaders = [l for l in Fus.getFlowTools(comp, "Loader")
 					if (
-						abs(Fus.getToolPosition(comp, l)[0] - leftmostpos) <= flowThresh
-						and l.GetData("Prism_UUID")
+						l.GetData("Prism_UUID")
 						and l.GetData('Prism_ToolData')
 						and l.GetData('Prism_ToolData').get("stateUID") in stateuids
 						)
 						]
-			# We sort top to bottom to get the topmost position among these
-			loaderstop2bot = sorted(loaders, key=lambda ld: Fus.getToolPosition(comp, ld)[1])
+			if not prismLoaders:
+				return self.core.popup("Nothing to Sort", severity="info")
+
+			#   Keep the loaders within a threshold from the leftmost one
+			leftmostpos = min(Fus.getToolPosition(comp, l)[0] for l in prismLoaders)
+			loaders = [l for l in prismLoaders
+						if Fus.getToolPosition(comp, l)[0] - leftmostpos <= flowThresh]
+			topmostpos = min(Fus.getToolPosition(comp, l)[1] for l in loaders)
 			
 		except:
 			logger.warning("ERROR: Cannot sort loaders - unable to resolve threshold in the flow")
@@ -2476,22 +2583,14 @@ class Prism_Fusion_Functions(object):
 		# Sort first by UID block using the index on the sorted function, then by name
 		# Sort primarily by the UID order (using its numeric rank from uid_index) If multiple entries share the same UID, sort alphabetically by name
 		sortedloaders = sorted(loaders, key=lambda ld: (uid_index[ld.GetData("Prism_ToolData").get("stateUID")], ld.Name.lower()))
-					
-		# if refNode is not part of nodes to sort we move the nodes down so they don't overlap it.
-		refInNodes = any(ldr.Name == posRefNode.Name for ldr in sortedloaders)
 
-		if len(sortedloaders) < 1:
-			return
 		# To check if a node is in a layer or if we've switched layers, we first store a refernce layer
 		# update it and compare it in each iteration.
 		lastLoaderLyr = sortedloaders[0].GetData("Prism_ToolData").get("mediaId")
 
 		try:
 			new_X = leftmostpos
-			new_Y = Fus.getToolPosition(comp, loaderstop2bot[0])[1]
-
-			if not refInNodes:
-				new_Y = bottommostpos + offset
+			new_Y = topmostpos
 
 			#	Look up all tools once, as searching per UID is slow in large comps
 			toolMap = Fus.getPrismToolMap(comp)
@@ -2848,13 +2947,9 @@ class Prism_Fusion_Functions(object):
 		
 			#	Get Positions to not mess up flow
 			lastClicked = Fus.findLastClickPosition(comp)
-			leftTool = Fus.findLeftmostLowerTool(comp, threshold=10)
-			left_x, left_y = Fus.getToolPosition(comp, leftTool)
-			temp_x = left_x - 20
-			temp_y = left_y - 20
 
-			#	Add uShader tool
-			uShader = Fus.addTool(comp, "uShader", shdData, temp_x, temp_y)
+			#	Add uShader tool out of the way, the group is moved into place later
+			uShader = Fus.addToolParked(comp, "uShader", shdData)
 			logger.debug(f"Added uShader: {shdData['toolName']}")
 		
 		except Exception as e:
@@ -2877,7 +2972,7 @@ class Prism_Fusion_Functions(object):
 				texDict["uTexFilepath"] = texture["path"]				
 
 				#	Add uTexture
-				uTexture = Fus.addTool(comp, "uTexture", texDict, temp_x, temp_y)
+				uTexture = Fus.addToolParked(comp, "uTexture", texDict)
 
 				if uTexture:
 					#	Add to Connected Textures Dict
@@ -3758,7 +3853,7 @@ path = r\"%s\"
 		try:
 			if sv:
 				#	Add a Scale tool
-				scaleTool = Fus.addTool(comp, "Scale", autoConnect=0)
+				scaleTool = Fus.addToolParked(comp, "Scale", autoConnect=0)
 				#	Add tool to temp list for later deletion
 				self.tempScaleTools.append(scaleTool)
 				#	Set Scale Sizing
@@ -4446,9 +4541,9 @@ path = r\"%s\"
 				x:float = 0.0
 				y:float = 0.0
 				x, y = flow.GetPosTable(scenetool).values()
-				mrg:Tool_ = comp.AddTool("Merge3D", x, y)
+				mrg:Tool_ = Fus.addToolParked(comp, "Merge3D")
 				flow.SetPos(mrg, x+1.5, y)
-				ren:Tool_ = comp.AddTool("Renderer3D", x, y)
+				ren:Tool_ = Fus.addToolParked(comp, "Renderer3D")
 				flow.SetPos(ren, x+3, y)
 
 				if scenetool.Name.startswith("ROOT_"):
@@ -4640,36 +4735,6 @@ path = r\"%s\"
 
 
 	################################################
-	#              PRODUCT BROWSER                 #
-	################################################
-
-
-	####	This is cover a small bug in Prism 2.1.5 -- Maybe can be removed in future versions
-	####	The calls are from fus_Object3d_Import.py, fus_USD_Import.py, fus_Legacy3D_Import.py
-	@err_catcher(name=__name__)
-	def selectInProductBrowser(self, productBrowser: Any, importPath: str):
-		'''Preselect an imported product version in Prism's Product Browser.
-
-		Prism can discard its own navigation target while a shot list is still
-		loading. These targets are applied once the product and version lists load.
-
-		Args:
-			productBrowser: Product Browser that has not been executed yet.
-			importPath (str): Currently imported product file.
-		'''
-
-		if not importPath:
-			return
-
-		data = self.core.paths.getCachePathData(importPath)
-		if not data.get("product"):
-			return
-
-		productBrowser.identifierToSelect = data["product"]
-		productBrowser.versionToSelect = data.get("version")
-
-
-
 	################################################
 	#              MEDIA BROWSER MENU              #
 	################################################
@@ -4707,36 +4772,6 @@ path = r\"%s\"
 	
 
 	@err_catcher(name=__name__)
-	def selecttasknodes(self, nodeUIDs: Any):
-		'''Select the Fusion tools connected to the supplied task node UIDs.
-
-		Args:
-			nodeUIDs: UIDs used to find the connected tools.
-		'''
-
-		comp = self.getCurrentComp()
-		flow:FlowView_ = comp.CurrentFrame.FlowView
-		# deselect all nodes
-		flow.Select()
-
-		toolsToSelectUID = Fus.getConnectedNodes(comp, nodeUIDs)
-		
-		if not toolsToSelectUID:
-			logger.debug("There are not Loaders associated with this task.")
-			self.core.popup("There are no loaders for this task.", severity="info")
-			return
-				
-		#	Select all tools
-		for toolUID in toolsToSelectUID:
-			try:
-				if Fus.toolExists(comp, toolUID):
-					tool = Fus.getToolByUID(comp, toolUID)
-					flow.Select(tool, True)
-			except:
-				pass
-
-
-	@err_catcher(name=__name__)
 	def colorLegacy3DTaskNodes(self, stateUID: str, color: Any):
 		'''Apply or clear the tile color of a legacy 3D state's tools.
 
@@ -4770,8 +4805,6 @@ path = r\"%s\"
 			toolsToColor: Tool or list of tools to color.
 			color: Fusion RGB color mapping.
 		'''
-
-		comp = self.getCurrentComp()
 
 		#	Handle if Passed Single Tool
 		if not isinstance(toolsToColor, list):
@@ -5179,90 +5212,3 @@ path = r\"%s\"
 		sm.activeList.setFocus()
 		sm.saveEnabled = True
 		sm.saveStatesToScene()
-
-
-
-
-###########################################
-#                                         #
-################# CLASSES #################
-#                                         #
-###########################################	
-
-#	Popup for import options
-class ImageImportDialogue(QDialog):
-	'''Ask for an image import action and optional wireless/sorting override.
-
-	Args:
-		text (str): Message shown in the dialog.
-		title (str): Window title.
-		buttons (list): Labels for the available actions.
-		parent: Optional parent widget.
-		checked (bool): Compatibility argument.
-	'''
-
-	def __init__(self, text: str, title: str, buttons: Any, parent: Any=None, checked: bool=False):
-		'''Build the import-options dialog and connect its buttons.
-
-		Args:
-			text (str): Message shown in the dialog.
-			title (str): Window title.
-			buttons (list): Labels for the available actions.
-			parent: Optional parent widget.
-			checked (bool): Compatibility argument.
-		'''
-		super().__init__(parent)
-
-		self.setWindowTitle(title)
-		self.checkbox_checked = False
-		self.clicked_button_text = None
-
-		# Set up the layout
-		layout = QVBoxLayout(self)
-
-		# Add the main message text
-		label = QLabel(text)
-		layout.addWidget(label)
-
-		# Add the checkbox
-		self.checkbox = QCheckBox("Import Without Wireless/Sorting")
-		self.checkbox.setToolTip("If this option is selected, Nodes will be added on last clicked position\n"
-						   		 "and will not be taken into account when sorting.\n\n"
-						   		 "They also will not be integrated into a wireless workflow.")
-		layout.addWidget(self.checkbox)
-
-		# Add the dialog buttons
-		self.button_box = QDialogButtonBox()
-		self.button_map = {}
-
-		# Add buttons with ActionRole to the dialog
-		for button_text in buttons:
-			role = QDialogButtonBox.ActionRole
-			button = self.button_box.addButton(button_text, role)
-			self.button_map[button] = button_text  # Map buttons to their text
-
-		# Connect button clicked signal to handler
-		self.button_box.clicked.connect(self.handle_button_clicked)
-		layout.addWidget(self.button_box)
-
-		# Set dialog layout
-		self.setLayout(layout)
-
-	def set_checkbox_checked_state(self, checked: bool):
-		'''Set the wireless/sorting override checkbox.
-
-		Args:
-			checked (bool): New checkbox state.
-		'''
-		self.checkbox.setChecked(checked)
-
-	def handle_button_clicked(self, button: Any):
-		'''Record the selected action and checkbox state, then accept the dialog.
-
-		Args:
-			button: Button clicked in the dialog.
-		'''
-		self.checkbox_checked = self.checkbox.isChecked()
-		self.clicked_button_text = self.button_map[button]
-		self.accept()  # Close the dialog
-

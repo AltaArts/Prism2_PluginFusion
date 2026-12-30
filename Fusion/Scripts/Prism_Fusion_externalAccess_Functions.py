@@ -319,6 +319,7 @@ class Prism_Fusion_externalAccess_Functions(object):
 		# origin.chk_installDevTools.setToolTip(tip)
 
 
+	@err_catcher(name=__name__)
 	def openLog(self):
 		'''Open the Fusion log with the system's default application.'''
 		try:

@@ -51,14 +51,13 @@
 	
 import time
 import pyautogui
-from typing import TYPE_CHECKING, Any, Literal, Any
+from typing import TYPE_CHECKING, Any
 
 import BlackmagicFusion as bmd
 
 import Libs.Prism_Fusion_lib_Fus as Fus
 import Libs.Prism_Fusion_lib_Helper as Helper
 
-from PrismUtils.Decorators import err_catcher as err_catcher
 
 if TYPE_CHECKING:
     from StateManagerNodes.fus_Legacy3D_Import import Legacy3D_ImportClass
@@ -96,8 +95,8 @@ def createUsdScene(plugin: Any, origin: Any, UUID: Any):
     usdTool = Fus.getToolByUID(comp, UUID)
 
     # Add uMerge and uRender nodes
-    uMerge = comp.AddTool("uMerge")
-    uRender = comp.AddTool("uRenderer")
+    uMerge = Fus.addToolParked(comp, "uMerge")
+    uRender = Fus.addToolParked(comp, "uRenderer")
 
     # Connect Nodes
     uMerge.ConnectInput("SceneInput1", usdTool)
@@ -128,8 +127,8 @@ def create3dScene(plugin: Any, origin: Any, UUID: Any):
     fbxTool = Fus.getToolByUID(comp, UUID)
 
     # Add uMerge and uRender nodes
-    merge3d = comp.AddTool("Merge3D")
-    render3d = comp.AddTool("Renderer3D")
+    merge3d = Fus.addToolParked(comp, "Merge3D")
+    render3d = Fus.addToolParked(comp, "Renderer3D")
 
     # Connect Nodes
     merge3d.ConnectInput("SceneInput1", fbxTool)
@@ -202,7 +201,7 @@ def focusFusionDialog(fusion:Fusion_, msg:str, importFPS:float=24.0)->int:
 				},
 				"WordWrap":True,
             }),
-            # Add your GUI elements here:
+
             ui.HGroup({},[
                 ui.HGap(1, 1),  # Spacer to push the button to the center horizontally
                 ui.VGroup({},[
@@ -246,7 +245,6 @@ def focusFusionDialog(fusion:Fusion_, msg:str, importFPS:float=24.0)->int:
         disp.ExitLoop()
     dlg.On.Legacy3DWin.Close = _func
 
-    # Add your GUI element based event functions here:
     def _func(ev: Any):
         '''Capture the import options and exit the dialog loop.
 
@@ -442,9 +440,6 @@ def createLegacy3DScene(origin:Legacy3D_ImportClass, comp:Composition_, flow:Flo
         firstnode.SetAttrs({'TOOLS_Name' : f"ROOT_{product}"})
         fstnx, fstny = flow.GetPosTable(firstnode).values()
 
-        
-        newNodes:list[str] = [n.Name for n in importedTools]
-
         flow.GoToBookmark('3dImportBM')
         isUpdate, positionedNodes, unsuccesfulConnections = ReplaceBeforeImport(origin, comp, stateUUID, importedTools, firstnode)
         cleanbeforeImport(origin, stateUUID)
@@ -543,39 +538,6 @@ def createLegacy3DScene(origin:Legacy3D_ImportClass, comp:Composition_, flow:Flo
 ######################################
 ########   IMPORTED TOOLS     ########
 
-def getNode(obj:str|dict|Tool_)->dict[str, Any]:
-    '''Normalize a tool, name, or node record to a name dictionary.
-
-    Args:
-        obj: Fusion tool, tool name, or dictionary containing ``name``.
-
-    Returns:
-        dict: A dictionary containing the tool name.
-    '''
-    if type(obj) == str:
-        node = {"name": obj}
-    elif type(obj) == dict:
-        node = {"name": obj["name"]}
-    else:
-        node = {"name": obj.Name}
-    return node
-
-
-def selectNodes(origin:Legacy3D_ImportClass):
-    '''Collect valid selected state objects; the selection operation is disabled.
-
-    Args:
-        origin: Legacy 3D import state containing the object list.
-    '''
-    if origin.lw_objects.selectedItems() != []:
-        nodes:list[dict] = []
-        for i in origin.lw_objects.selectedItems():
-            node = origin.nodes[origin.lw_objects.row(i)]
-            if isNodeValid(origin, node):
-                nodes.append(node)
-        # select(nodes)
-
-
 def isNodeValid(origin: Any, handle: Any) -> bool:
     '''Accept a node handle for the legacy 3D object list.
 
@@ -587,36 +549,6 @@ def isNodeValid(origin: Any, handle: Any) -> bool:
         bool: Always True in the current implementation.
     '''
     return True
-
-
-def getObject(comp:Composition_, node:str|dict)->Tool_:
-    '''Look up a Fusion tool by its name or node record.
-
-    Args:
-        comp: Fusion composition to search.
-        node (str or dict): Tool name or dictionary containing ``name``.
-
-    Returns:
-        The matching Fusion tool, or None if Fusion cannot find it.
-    '''
-    if type(node) == str:
-        node = getNode(node)
-
-    return comp.FindTool(node["name"])
-
-
-def applyProductSufix(originalName:str, origin:Legacy3D_ImportClass)->str:
-    '''Append the import path's product segment to a tool name.
-
-    Args:
-        originalName (str): Existing tool name.
-        origin: Legacy 3D import state containing the import path.
-
-    Returns:
-        str: The name with the product segment appended.
-    '''
-    newName:str = originalName + "_" + origin.importPath.split("_")[-2]
-    return newName
 
 
 def cleanbeforeImport(origin:Legacy3D_ImportClass, stateUID:str):
@@ -643,7 +575,7 @@ def deleteTools(comp:Composition_, stateUID:str):
         comp: Fusion composition containing the tools.
         stateUID (str): UID identifying the state.
     '''
-    # aggregateData = CompDb.loadPrismFileDb(comp)
+
     stateTools:list[Tool_] = getToolsFromNodeList(comp, getStateNodesList(comp, stateUID))
     for tool in stateTools:
         try:
@@ -656,15 +588,6 @@ def deleteTools(comp:Composition_, stateUID:str):
             logger.debug("Could not delete the tool.")
     
 
-# def getNodeStateTypes(comp:Composition_) -> list:
-#     # cpData = CompDb.loadPrismFileDb(comp)
-#     stateTypes:list = []
-#     for n in cpData["nodes"]:
-#         stateTypes.append(n)
-
-#     return stateTypes
-
-
 def getAllNodes(comp:Composition_) -> dict[str, Any]:
     '''Find composition tools carrying Prism UIDs and state data.
 
@@ -674,8 +597,7 @@ def getAllNodes(comp:Composition_) -> dict[str, Any]:
     Returns:
         dict: Prism UIDs mapped to their Fusion tools.
     '''
-    # cpData = CompDb.loadPrismFileDb(comp)
-    # stateTypes:list[str] = getNodeStateTypes(comp)
+
     nodes: dict = {}
     for l in comp.GetToolList(False).values():
         uuid = l.GetData("Prism_UUID")
@@ -864,224 +786,3 @@ def ReplaceBeforeImport(origin:Legacy3D_ImportClass, comp:Composition_, stateUID
     positionednodes.append(sceneTool.Name)
         
     return True, positionednodes, unsuccesfulconnections
-
-
-
-
-# 
-# def sm_import_updateObjects(self, origin):
-#     pass
-
-
-# 
-# def sm_import_removeNameSpaces(self, origin):
-#     pass
-
-
-#############   ORIGINAL CODE   ###########
-
-
-
-
-# 
-# def getPythonLocation(self)-> str:
-#     ospath = os.path.dirname(os.__file__)
-#     path_components = os.path.split(ospath)
-#     new_path = os.path.join(*path_components[:-1])
-#     python_location = os.path.join(new_path, "python.exe")
-#     # Construct the command as a list
-#     return python_location
-
-
-# 
-# def create_and_run_bat(self):
-#     import subprocess
-#     home_dir = os.path.expanduser("~")
-#     bat_file_path = os.path.join(home_dir, "tmpcmdwin.bat")
-#     python_path = self.getPythonLocation()
-#     package_path = os.path.join(os.path.dirname(__file__), 'thirdparty')
-
-#     # Check if the batch file already exists
-#     if os.path.exists(bat_file_path):
-#         os.remove(bat_file_path)
-
-#     bat_content = f"""@echo off
-# echo Running Python commands...
-# "{python_path}" -c "import sys; sys.path.append(r'{package_path}'); import pygetwindow as gw; gw.getWindowsWithTitle('Fusion Studio - [')[0].activate()"
-# @REM pause
-# exit
-# """
-
-#     # Create the batch file
-#     with open(bat_file_path, 'w') as bat_file:
-#         bat_file.write(bat_content)
-
-#     return bat_file_path
-
-
-# 
-# def focus_fusion_window(self):
-#     import subprocess
-#     # Get all windows
-#     windows = gw.getAllTitles()
-
-#     # Define the pattern using a regular expression
-#     pattern = r'^Fusion Studio - '
-#     window_title = "Fusion Studio - ["
-
-#     # Filter windows based on the pattern
-#     matching_windows = [window for window in windows if re.match(pattern, window)]
-#     # Focus on the first matching window
-#     if matching_windows:
-#         # script_dir = os.path.dirname(os.path.abspath(__file__))
-#         batch_file = self.create_and_run_bat()#os.path.join(script_dir, "cmdwin.bat")
-#         cmdwin = subprocess.Popen(["cmd", "/c", "start", batch_file], shell=True)
-#         time.sleep(1)
-#         # Delete the batch file
-#         os.remove(batch_file)
-        
-#         if not len(matching_windows)>1:	
-#             matching_window = gw.getWindowsWithTitle(window_title)[0]
-#             # print("matching_window: ", matching_window.title)
-#             # matching_window.activate()
-#             # time.sleep(1)
-#             # print("active: ", matching_window.isActive)
-#             if matching_window.isActive:
-#                 return True
-#             else:
-#                 msg = f"Window with title '{window_title}' is not active.\nTry again leaving the cursor over the Fusion Window."
-#                 self.popup = self.core.popup(msg)
-#                 return False
-#         else:
-#             msg = f"There is more than one Window with title '{window_title}' open\nplease close one."
-#             self.core.popup(msg)
-#             return False
-
-#     else:
-#         msg = f"Window with title '{window_title}' not found."
-#         self.core.popup(msg)
-#         return False
-
-
-
-# 
-# def importBlenderCam(self, importPath, origin):
-#     from MH_BlenderCam_Fusion_Importer import BlenderCameraImporter
-#     BcamImporter = BlenderCameraImporter()
-#     return BcamImporter.import_blender_camera(importPath)
-
-
-# 
-# def sm_import_disableObjectTracking(self, origin):
-#     self.deleteNodes(origin, [origin.setName])
-
-
-# # #Main Import function
-# 
-# def sm_import_importToApp(self, origin, doImport, update, impFileName):
-
-
-#     #	BlenderCam Check
-#     root, _ = os.path.splitext(impFileName)
-#     isbcam = False
-#     new_file_path = os.path.normpath(root + '.bcam')
-#     if os.path.exists(new_file_path):
-#         isbcam = True
-#         impFileName = new_file_path
-    
-
-
-
-#     comp = self.getCurrentComp()
-#     flow = comp.CurrentFrame.FlowView
-#     fileName = os.path.splitext(os.path.basename(impFileName))
-#     origin.setName = ""
-#     result = False
-
-
-#     # Check that we are not importing in a comp different than the one we started the stateManager from
-#     if not self.sm_checkCorrectComp(comp):
-#         return
-
-#     #try to get an active tool to set a ref position
-#     activetool = None
-#     try:
-#         activetool = comp.ActiveTool()
-#     except:
-#         pass
-#     if activetool and not activetool.GetAttrs("TOOLS_RegID") =="BezierSpline":
-#         atx, aty = flow.GetPosTable(activetool).values()
-#     else:
-#         atx, aty = self.find_LastClickPosition()
-    
-#     #	Get Extension
-#     ext = fileName[1].lower()
-
-#     #	Check if Image Format is supported
-#     if ext not in self.importHandlers:
-#         self.core.popup(f"Import format '{ext}' is not supported")
-#         logger.warning(f"Import format '{ext}' is not supported")
-#         return {"result": False, "doImport": doImport}
-
-#     else:
-#         # Do the importing
-#         result = self.importHandlers[ext]["importFunction"](impFileName, origin)
-
-#     # After import update the stateManager interface
-#     if result:
-#         #check if there was a merge3D in the import and where was it connected to
-#         newNodes = [n.Name for n in comp.GetToolList(True).values()]
-#         if isbcam:
-#             importedNodes = []
-#             importedNodes.append(self.getNode(newNodes[0]))
-#             origin.setName = "Import_" + fileName[0]			
-#             origin.nodes = importedNodes
-#         else:
-#             refPosNode, positionedNodes = self.ReplaceBeforeImport(origin, newNodes)
-#             self.cleanbeforeImport(origin)
-#             if refPosNode:
-#                 atx, aty = flow.GetPosTable(refPosNode).values()
-    
-#             importedTools = comp.GetToolList(True).values()
-#             #Set the position of the imported nodes relative to the previously active tool or last click in compView
-#             impnodes = [n for n in importedTools]
-#             if len(impnodes) > 0:
-
-#                 firstnode = impnodes[0]
-#                 fstnx, fstny = flow.GetPosTable(firstnode).values()
-
-#                 for n in impnodes:
-#                     if not n.Name in positionedNodes:
-#                         x,y  = flow.GetPosTable(n).values()
-
-#                         offset = [x-fstnx,y-fstny]
-#                         newx = x+(atx-x)+offset[0]
-#                         newy = y+(aty-y)+offset[1]
-#                         flow.SetPos(n, newx-1, newy)
-
-#             ##########
-
-#             importedNodes = []
-#             for i in newNodes:
-#                 # Append sufix to objNames to identify product with unique Name
-#                 node = self.getObject(i)
-#                 newName = self.applyProductSufix(i, origin)
-#                 node.SetAttrs({"TOOLS_Name":newName, "TOOLB_NameSet": True})
-#                 importedNodes.append(self.getNode(newName))
-
-#             origin.setName = "Import_" + fileName[0]			
-#             origin.nodes = importedNodes
-
-#         #Deselect All
-#         flow.Select()
-
-#         objs = [self.getObject(x) for x in importedNodes]
-        
-#         #select nodes in comp
-#         for o in objs:
-#             flow.Select(o)
-
-#         #Set result to True if we have nodes
-#         result = len(importedNodes) > 0
-
-#     return {"result": result, "doImport": doImport}

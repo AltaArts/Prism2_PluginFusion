@@ -145,6 +145,7 @@ class Prism_Fusion_Integration(object):
 		return execPath
 	
 
+	@err_catcher(name=__name__)
 	def addIntegration(self, installPath: str) -> bool:
 		'''Install the menu and scripts while preserving the existing startup mode.
 
@@ -266,7 +267,7 @@ class Prism_Fusion_Integration(object):
 								"Prism Integration", msgStr)
 			return False
 
-
+	@err_catcher(name=__name__)
 	def removeIntegration(self, installPath: str) -> bool:
 		'''Remove installed Fusion integration and legacy script files.
 
@@ -321,7 +322,7 @@ class Prism_Fusion_Integration(object):
 								"Prism Integration", msgStr)
 			return False
 
-
+	@err_catcher(name=__name__)
 	def updateInstallerUI(self, userFolders: bool, pItem: Any) -> bool:
 		'''Add the Fusion integration and its default path to Prism's installer.
 
@@ -353,7 +354,7 @@ class Prism_Fusion_Integration(object):
 			)
 			return False
 
-
+	@err_catcher(name=__name__)
 	def installerExecute(self, fusionItem: Any, result: Any) -> Any:
 		'''Install Fusion when its entry is checked in Prism's installer.
 

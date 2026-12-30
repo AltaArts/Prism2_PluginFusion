@@ -74,7 +74,6 @@ class Prism_Fusion_Variables(object):
         self.outputFormats = [".abc", ".fbx", "ShotCam"]
         self.appColor = [134, 96, 166]
         self.colorButtonWithStyleSheet = True
-        self.appVersionPresets = ["18"]
         self.platforms = ["Windows", "Linux", "Darwin"]
         self.pluginDirectory = os.path.abspath(
             os.path.dirname(os.path.dirname(__file__))

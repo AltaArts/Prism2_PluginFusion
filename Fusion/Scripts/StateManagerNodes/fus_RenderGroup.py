@@ -50,7 +50,7 @@
 import os
 import sys
 import json
-from typing import TYPE_CHECKING, Union, Dict, Any, Tuple, Optional, Any
+from typing import TYPE_CHECKING, Any, Optional
 
 from qtpy.QtCore import *
 from qtpy.QtGui import *
@@ -59,7 +59,6 @@ from qtpy.QtWidgets import *
 from PrismUtils.Decorators import err_catcher
 
 import Libs.Prism_Fusion_lib_Fus as Fus
-import Libs.Prism_Fusion_lib_Helper as Helper
 
 if TYPE_CHECKING:
     from PrismCore import PrismCore
@@ -192,6 +191,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def populateCombos(self):
 		'''Populate frame range, output location, and render override choices.'''
+
 		#	Frame Range
 		self.rangeTypes = [
 			"Scene",
@@ -243,6 +243,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def setToolTips(self):
 		'''Describe the group controls and render override options.'''
+
 		tip = "Name of RenderGroup.\nThis does not affect the render file naming"
 		self.l_class.setToolTip(tip)
 		self.e_name.setToolTip(tip)
@@ -302,6 +303,7 @@ class RenderGroupClass(object):
 		Args:
 			data (dict): Saved state properties.
 		'''
+
 		try:
 			if "contextType" in data:
 				self.setContextType(data["contextType"])
@@ -419,6 +421,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def connectEvents(self):
 		'''Connect group controls to UI updates and state-saving callbacks.'''
+		
 		self.e_name.textChanged.connect(self.nameChanged)
 		self.e_name.editingFinished.connect(self.stateManager.saveStatesToScene)
 		self.chb_renderAsPrevVer.toggled.connect(lambda: self.updateUi())
@@ -476,6 +479,7 @@ class RenderGroupClass(object):
 		Args:
 			state: Value supplied by the range selector signal.
 		'''
+
 		self.updateUi()
 		self.stateManager.saveStatesToScene()
 
@@ -483,6 +487,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def startChanged(self):
 		'''Keep the end frame at or after the start frame and save the state.'''
+
 		if self.sp_rangeStart.value() > self.sp_rangeEnd.value():
 			self.sp_rangeEnd.setValue(self.sp_rangeStart.value())
 
@@ -492,6 +497,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def endChanged(self):
 		'''Keep the start frame at or before the end frame and save the state.'''
+
 		if self.sp_rangeEnd.value() < self.sp_rangeStart.value():
 			self.sp_rangeStart.setValue(self.sp_rangeEnd.value())
 
@@ -505,6 +511,7 @@ class RenderGroupClass(object):
 		Args:
 			text (str): Text supplied by the signal; the editor is read directly.
 		'''
+
 		if not hasattr(self, "expressionWinLabel"):
 			return
 
@@ -528,6 +535,7 @@ class RenderGroupClass(object):
 		Args:
 			event: Mouse move event from the expression editor.
 		'''
+
 		self.showExpressionWin(event)
 		if hasattr(self, "expressionWin") and self.expressionWin.isVisible():
 			self.expressionWin.move(
@@ -543,6 +551,7 @@ class RenderGroupClass(object):
 		Args:
 			event: Mouse event from the expression editor.
 		'''
+
 		if not hasattr(self, "expressionWin") or not self.expressionWin.isVisible():
 			if hasattr(self, "expressionWin"):
 				self.expressionWin.close()
@@ -588,6 +597,7 @@ class RenderGroupClass(object):
 		Args:
 			event: Leave event from the expression editor.
 		'''
+
 		if hasattr(self, "expressionWin") and self.expressionWin.isVisible():
 			self.expressionWin.close()
 
@@ -599,11 +609,11 @@ class RenderGroupClass(object):
 		Args:
 			event: Focus event from the expression editor.
 		'''
+
 		if hasattr(self, "expressionWin") and self.expressionWin.isVisible():
 			self.expressionWin.close()
 
 
-	#	Sets RenderGroup name
 	@err_catcher(name=__name__)
 	def nameChanged(self, text: str):
 		'''Resolve the group name template and update the state tree item.
@@ -611,6 +621,7 @@ class RenderGroupClass(object):
 		Args:
 			text (str): Text supplied by the signal; the editor is read directly.
 		'''
+
 		text = self.e_name.text()
 		context = {}
 		context["identifier"] = self.getTaskname() or "None"
@@ -652,6 +663,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def getContextType(self) -> Any:
 		'''Return the selected context type.'''
+
 		contextType = self.cb_context.currentText()
 		return contextType
 	
@@ -666,6 +678,7 @@ class RenderGroupClass(object):
 		Returns:
 			bool: True if the requested type was found.
 		'''
+
 		idx = self.cb_context.findText(contextType)
 		if idx != -1:
 			self.cb_context.setCurrentIndex(idx)
@@ -678,6 +691,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def getTaskname(self) -> str:
 		'''Return the fixed RenderGroup identifier.'''
+
 		return "RenderGroup"
 
 
@@ -694,6 +708,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def changeTask(self):
 		'''Open the identifier dialog and refresh the group name if accepted.'''
+
 		from PrismUtils import PrismWidgets
 		#	Sets up popup window
 		self.nameWin = PrismWidgets.CreateItem(
@@ -711,12 +726,6 @@ class RenderGroupClass(object):
 		result = self.nameWin.exec_()
 
 		if result == 1:
-			# #	Checks if entered name is Fusion legal
-			# isLegal, errorStr = self.getFusLegalName(self.nameWin.e_item.text(), check=True)
-			# if not isLegal:
-			# 	self.core.popup(errorStr)
-			# 	return
-
 			self.setTaskname(self.nameWin.e_item.text())
 			self.nameChanged(self.e_name.text())
 			self.stateManager.saveStatesToScene()
@@ -729,6 +738,7 @@ class RenderGroupClass(object):
 		Args:
 			identifier: Identifier supplied by Prism.
 		'''
+
 		self.setTaskname(identifier)
 		self.nameChanged(identifier)
 		self.stateManager.saveStatesToScene()
@@ -748,6 +758,7 @@ class RenderGroupClass(object):
 			item: Tree item to traverse.
 			itemNames: Set receiving the item names.
 		'''
+
 		# Add the name of the current item
 		name = item.text(0)
 		itemNames.add(name)
@@ -761,6 +772,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def getItemNames(self) -> Any:
 		'''Return the names of all items in the export state tree.'''
+
 		itemNames = set()
 
 		# Iterate through the top-level items in the QTreeWidget
@@ -774,6 +786,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def getRangeType(self) -> Any:
 		'''Return the selected frame range type.'''
+
 		return self.cb_rangeType.currentText()
 
 
@@ -787,6 +800,7 @@ class RenderGroupClass(object):
 		Returns:
 			bool: True if the requested type was found.
 		'''
+
 		idx = self.cb_rangeType.findText(rangeType)
 		if idx != -1:
 			self.cb_rangeType.setCurrentIndex(idx)
@@ -799,6 +813,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def getMasterVersion(self) -> Any:
 		'''Return the selected master version override.'''
+
 		return self.cb_master.currentText()
 
 
@@ -812,6 +827,7 @@ class RenderGroupClass(object):
 		Returns:
 			bool: True if the requested label was found.
 		'''
+
 		idx = self.cb_master.findText(master)
 		if idx != -1:
 			self.cb_master.setCurrentIndex(idx)
@@ -824,6 +840,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def getLocation(self) -> Any:
 		'''Return the selected render output location.'''
+
 		return self.cb_outPath.currentText()
 
 
@@ -837,6 +854,7 @@ class RenderGroupClass(object):
 		Returns:
 			bool: True if the requested location was found.
 		'''
+
 		idx = self.cb_outPath.findText(location)
 		if idx != -1:
 			self.cb_outPath.setCurrentIndex(idx)
@@ -853,6 +871,7 @@ class RenderGroupClass(object):
 		Args:
 			pos: Position within the group state list.
 		'''
+
 		# Find the item at the clicked position
 		clickedItem = self.tw_renderStates.itemAt(pos)
 		
@@ -882,6 +901,7 @@ class RenderGroupClass(object):
 		Args:
 			item: List item identifying the state to remove.
 		'''
+
 		try:
 			# Get StateName from row
 			row = self.tw_renderStates.row(item)
@@ -908,6 +928,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def removeAllStates(self):
 		'''Remove all member states from the group and refresh the UI.'''
+
 		#	Clears list
 		self.groupStates = []
 		logger.debug("Removed all states from the RenderGroup")
@@ -922,6 +943,7 @@ class RenderGroupClass(object):
 		Returns:
 			The saved states, or None if they cannot be read.
 		'''
+
 		try:
 			stateDataRaw = json.loads(self.fuseFuncs.sm_readStates(self))
 			return stateDataRaw['states']
@@ -941,6 +963,7 @@ class RenderGroupClass(object):
 		Returns:
 			The formatted state name, or None if it cannot be found.
 		'''
+
 		try:
 			stateData = self.getStateData()
 
@@ -964,6 +987,7 @@ class RenderGroupClass(object):
 		Returns:
 			The matching tool UID, or None if it cannot be found.
 		'''
+
 		try:
 			stateData = self.getStateData()
 
@@ -986,6 +1010,7 @@ class RenderGroupClass(object):
 			bool or None: False if state data is unavailable or selection is
 				cancelled; otherwise None.
 		'''
+
 		import ItemList
 		stateList = []
 
@@ -1050,6 +1075,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def refreshRenderStateDisplay(self):
 		'''Rebuild the member list and color each state by its tool status.'''
+
 		# Clear any existing items in the list
 		self.tw_renderStates.clear()
 
@@ -1079,6 +1105,7 @@ class RenderGroupClass(object):
 		Returns:
 			dict: Background and foreground color values.
 		'''
+
 		comp = self.fuseFuncs.getCurrentComp()
 
 		try:
@@ -1100,6 +1127,7 @@ class RenderGroupClass(object):
 		Returns:
 			bool: True after the UI has been refreshed.
 		'''
+
 		self.w_context.setHidden(not self.allowCustomContext)
 		self.refreshContext()
 
@@ -1127,6 +1155,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def refreshContext(self):
 		'''Update the context label from the current group context.'''
+
 		context = self.getCurrentContext()
 		contextStr = self.getContextStrFromEntity(context)
 		self.l_context.setText(contextStr)
@@ -1135,6 +1164,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def getCurrentContext(self) -> Any:
 		'''Return the custom or scene context without user-specific fields.'''
+
 		context = None
 		if self.allowCustomContext:
 			ctype = self.getContextType()
@@ -1157,6 +1187,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def refreshSubmitUi(self):
 		'''Show farm submission settings when enabled and refresh the plugin UI.'''
+
 		if not self.gb_submit.isHidden():
 			if not self.gb_submit.isCheckable():
 				return
@@ -1172,6 +1203,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def updateMasterOvr(self):
 		'''Update visibility of the master version override control.'''
+
 		if not self.core.mediaProducts.getUseMaster():
 			self.chb_overrideMaster.setChecked(False)
 
@@ -1190,6 +1222,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def updateLocationOvr(self):
 		'''Update visibility of the render location override control.'''
+
 		isEnabled = self.chb_overrideLocation.isChecked()
 
 		if self.useLocation:
@@ -1206,6 +1239,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def updateScalingOvr(self):
 		'''Update visibility of the render scaling override control.'''
+
 		isEnabled = self.chb_overrideScaling.isChecked()
 
 		# UI elements to update
@@ -1221,6 +1255,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def updateHiQOvr(self):
 		'''Update visibility of the render quality override control.'''
+
 		isEnabled = self.chb_overrideQuality.isChecked()
 
 		# UI elements to update
@@ -1236,6 +1271,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def updateMbOvr(self):
 		'''Update visibility of the motion blur override control.'''
+
 		isEnabled = self.chb_overrideRenderMB.isChecked()
 
 		# UI elements to update
@@ -1251,6 +1287,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def updateRange(self):
 		'''Update frame range override controls and their displayed values.'''
+
 		isOvrEnabled = self.chb_overrideFrameRange.isChecked()
 
 		#	If override is not checked hide UI elements
@@ -1307,6 +1344,7 @@ class RenderGroupClass(object):
 		Returns:
 			A start/end pair, or the resolved frame list for an expression.
 		'''
+
 		comp = self.fuseFuncs.getCurrentComp()
 
 		#	Get framerange from override if checked
@@ -1369,6 +1407,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def openSlaves(self):
 		'''Open the farm worker assignment dialog and save an accepted selection.'''
+
 		if eval(os.getenv("PRISM_DEBUG", "False")):
 			try:
 				del sys.modules["SlaveAssignment"]
@@ -1411,6 +1450,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def gpuPtChanged(self):
 		'''Update device selection availability after the GPU count changes.'''
+
 		self.w_dlGPUdevices.setEnabled(self.sp_dlGPUpt.value() == 0)
 		self.stateManager.saveStatesToScene()
 
@@ -1418,6 +1458,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def gpuDevicesChanged(self):
 		'''Update GPU count availability after the device list changes.'''
+
 		self.w_dlGPUpt.setEnabled(self.le_dlGPUdevices.text() == "")
 		self.stateManager.saveStatesToScene()
 
@@ -1429,6 +1470,7 @@ class RenderGroupClass(object):
 		Args:
 			checked (bool): State supplied by the submission control.
 		'''
+
 		self.refreshSubmitUi()
 		self.stateManager.saveStatesToScene()
 
@@ -1440,6 +1482,7 @@ class RenderGroupClass(object):
 		Args:
 			text (str): Signal value; the manager selector is read directly.
 		'''
+
 		if getattr(self.cb_manager, "prevManager", None):
 			self.cb_manager.prevManager.unsetManager(self)
 
@@ -1461,6 +1504,7 @@ class RenderGroupClass(object):
 		Returns:
 			str: Formatted context, or an empty string for unsupported data.
 		'''
+
 		if not entity:
 			return ""
 
@@ -1483,6 +1527,7 @@ class RenderGroupClass(object):
 		Returns:
 			list: Header text and the list of warnings.
 		'''
+
 		comp = self.fuseFuncs.getCurrentComp()
 
 		warnings = []
@@ -1592,23 +1637,6 @@ class RenderGroupClass(object):
 	
 
 	@err_catcher(name=__name__)
-	def submitCheckPaths(self):
-		'''Ask the Fusion integration to check submitted render paths.'''
-		self.fuseFuncs.sm_render_CheckSubmittedPaths()
-
-
-	@err_catcher(name=__name__)
-	def setFarmedRange(self, startFrame: int, endFrame: int):
-		'''Set the composition frame range for a farm render.
-
-		Args:
-			startFrame (int): First frame to render.
-			endFrame (int): Last frame to render.
-		'''
-		self.fuseFuncs.setFrameRange(self, startFrame, endFrame)
-
-
-	@err_catcher(name=__name__)
 	def executeState(self, parent: Any, useVersion: str="next", outOnly: bool=False) -> Any:
 		'''Collect group settings and start a local or farm render.
 
@@ -1620,6 +1648,7 @@ class RenderGroupClass(object):
 		Returns:
 			The render result, or a list describing a validation error.
 		'''
+
 		logger.debug("Executing render group", version=useVersion, output_only=outOnly)
 		# Checks if Render Manager plugins were detected.
 		if self.cb_manager.count() > 0:
@@ -1689,6 +1718,7 @@ class RenderGroupClass(object):
 		Args:
 			warn (bool): Requested warning state.
 		'''
+
 		# useSS = getattr(self.fuseFuncs, "colorButtonWithStyleSheet", False)
 		# if warn:
 		# 	if useSS:
@@ -1710,6 +1740,7 @@ class RenderGroupClass(object):
 	@err_catcher(name=__name__)
 	def getStateProps(self) -> Any:
 		'''Return the group settings saved by the State Manager.'''
+		
 		stateProps = {
 			"stateName": self.e_name.text(),
 			"contextType": self.getContextType(),

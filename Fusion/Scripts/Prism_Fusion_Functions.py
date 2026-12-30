@@ -240,8 +240,10 @@ class Prism_Fusion_Functions(object):
 								}
 
 
-	############################
-	########  STARTUP  #########
+  
+	###################################################
+    #                    STARTUP                      #
+    ###################################################
 
 	@err_catcher(name=__name__)
 	def startup(self, origin: Any) -> bool:
@@ -315,9 +317,7 @@ class Prism_Fusion_Functions(object):
 
 
 	##########################################################
-	##														##
-	##	 Wrappers for External calls to Library Functions	##
-	##														##
+	#	 Wrappers for External calls to Library Functions    #
 	##########################################################
 
 	@err_catcher(name=__name__)
@@ -443,4173 +443,10 @@ class Prism_Fusion_Functions(object):
 		Fus.setResolution(comp, width, height)
 
 
-	############################
-	########   STATES   ########
-
-	@err_catcher(name=__name__)
-	def setDefaultState(self):
-		'''Initialize Prism state data on the active State Manager composition.'''
-
-		comp = self.getCurrentComp()
-		if self.sm_checkCorrectComp(comp):
-			Fus.setDefaultState(comp)
-
-
-	@err_catcher(name=__name__)
-	def sm_saveStates(self, origin: Any, buf: Any):
-		'''Save serialized states if the active composition still matches.
-
-		Args:
-			origin: State Manager callback origin.
-			buf (str): Serialized state data.
-		'''
-		comp = self.getCurrentComp()
-		# The comp check for the imports should be done also in the  states operations.
-		# here we just do a check,  by doing that we can check again in another function where we can actually interrupt the process
-		# in the other functions if there is a problem but avoid corrupting the comp's states.
-		if self.sm_checkCorrectComp(comp, displaypopup=False, deleteSM=False):
-			Fus.sm_saveStates(comp, buf)
-
-
-	@err_catcher(name=__name__)
-	def sm_saveImports(self, origin: Any, importPaths: str):
-		'''Save serialized import paths if the active composition still matches.
-
-		Args:
-			origin: State Manager callback origin.
-			importPaths (str): Serialized import paths.
-		'''
-		comp = self.getCurrentComp()
-		# The comp check for the imports should be done also in the import and delete functions for import states.
-		# here we just do a check, but by doing it there we can actually interrupt the process.
-		if self.sm_checkCorrectComp(comp, displaypopup=False, deleteSM=False):
-			Fus.sm_saveImports(comp, importPaths)
-
-
-	@err_catcher(name=__name__)
-	def sm_readStates(self, origin: Any) -> Any:
-		'''Read serialized state data from the active State Manager composition.
-
-		Args:
-			origin: State Manager callback origin.
-
-		Returns:
-			str or None: Serialized states, or None if the composition does not match.
-		'''
-
-		comp = self.getCurrentComp()
-		if self.sm_checkCorrectComp(comp):
-			return Fus.sm_readStates(comp)
-
-	@err_catcher(name=__name__)
-	def sm_createStatePressed(self, origin: Any, stateType: str) -> Optional[list[Any]]:
-		'''Check the composition before the State Manager creates a state.
-
-		Args:
-			origin: State Manager callback origin.
-			stateType (str): Type of state requested.
-
-		Returns:
-			list or None: An empty list if creation can proceed, otherwise None.
-		'''
-
-		comp = self.getCurrentComp()
-		if self.sm_checkCorrectComp(comp):
-			return []
-		
-		logger.warning("ERROR: Unable to to create state")
-		return None
-
-
-	@err_catcher(name=__name__)
-	def sm_deleteStates(self, origin: Any):
-		'''Reset the composition's Prism state data without deleting Fusion tools.
-
-		Args:
-			origin: State Manager callback origin.
-		'''
-
-		comp = self.getCurrentComp()
-		if self.sm_checkCorrectComp(comp):
-			#	Sets the states datablock to empty default state
-			Fus.setDefaultState(comp)
-			self.core.popup("All States have been removed.\n"
-							"You may have to remove associated Loaders and Savers\n"
-							"from the comp manually.")
-
-
-	@err_catcher(name=__name__)
-	def getImportPaths(self, origin: Any) -> Any:
-		'''Read serialized import paths from the active State Manager composition.
-
-		Args:
-			origin: State Manager callback origin.
-
-		Returns:
-			str, bool, or None: Import data, False if unavailable, or None on a comp mismatch.
-		'''
-
-		comp = self.getCurrentComp()
-		if self.sm_checkCorrectComp(comp):
-			return Fus.getImportPaths(comp)
-
-
-#########################################
-		
-
-	@err_catcher(name=__name__)
-	def autosaveEnabled(self, origin: Any) -> bool:
-		'''Report that Prism's autosave is not enabled for Fusion.
-
-		Args:
-			origin: Prism callback origin.
-
-		Returns:
-			bool: False.
-		'''
-
-		return False
-	
-
-    #   Adds custom icon for Fusion auto-backup files
-	@err_catcher(name=__name__)
-	def getIconPathForFileType(self, extension: str) -> Any:
-		'''Get the custom icon for Fusion auto-backup files when available.
-
-		Args:
-			extension (str): File extension including the leading period.
-
-		Returns:
-			str or None: Icon path, or None for other types or a missing icon.
-		'''
-
-		if extension == ".autocomp":
-			icon = os.path.join(self.pluginDirectory, "UserInterfaces", "Fusion-Autosave.ico")
-			if os.path.isfile(icon):
-				return icon
-			else:
-				logger.warning("ERROR: Fusion auto-save icon not found")
-
-		return None
-	
-
-	#	Called from core.sceneOpen()
-	@err_catcher(name=__name__)
-	def sceneOpen(self, origin: Any):
-		'''Provide the currently unused scene-open callback.
-
-		Args:
-			origin: Prism callback origin.
-		'''
-
-		# if self.core.shouldAutosaveTimerRun():
-		# 	origin.startAutosaveTimer()
-		pass
-
-
-	@err_catcher(name=__name__)
-	def getCurrentComp(self) -> Any:
-		'''Get the active composition through Fusion's scripting connection.
-
-		Returns:
-			The active composition, or None if it cannot be resolved.
-		'''
-
-		try:
-			curComp = self.fusion.GetCurrentComp()
-			# logger.debug(f"CurrentComp: {curComp.GetAttrs('COMPS_Name')}")
-			return curComp
-		except Exception as e:
-			logger.warning(f"ERROR: Failed to resolve the current Fusion comp:\n{e}")
-			return None
-
-
-	@err_catcher(name=__name__)
-	def sm_import_startup(self, origin: Any):
-		'''Provide the currently unused import-state startup callback.
-
-		Args:
-			origin: Import state.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_checkCorrectComp(self, comp: Any, displaypopup:bool=True, deleteSM:bool=True) -> bool:
-		'''Check that the active comp matches the one used to open State Manager.
-
-		Args:
-			comp: Current Fusion composition.
-			displaypopup (bool): Show a warning on mismatch.
-			deleteSM (bool): Close and restart State Manager on mismatch.
-
-		Returns:
-			bool: Whether the composition matches, or no comp was recorded.
-		'''
-
-		if self.comp:
-			try:
-				if self.comp.GetAttrs("COMPS_Name") == comp.GetAttrs("COMPS_Name"):
-					return True
-				else:
-					raise Exception
-			except:
-				logger.warning("ERROR: The State Manager was originally opened in another comp.\n" 
-								"It will now close and open again to avoid corrupting this comp's state data.")
-				if displaypopup:
-					self.core.popup("The State Manager was originally opened in another comp.\n"
-									"It will now close and open again to avoid corrupting this comp's state data.")
-				# deleteSM allows to use this function as a boolean check without deleting the StateManager.
-				if deleteSM:
-					self.core.closeSM(restart=True)
-				return False
-			
-		return True
-	
-	
-	@err_catcher(name=__name__)
-	def sm_getExternalFiles(self, origin: Any) -> list[Any]:
-		'''Return empty external-file lists for Prism's State Manager callback.
-
-		Args:
-			origin: State Manager callback origin.
-
-		Returns:
-			list: Two empty lists.
-		'''
-
-		extFiles = []
-		return [extFiles, []]
-
-	
-
-	@err_catcher(name=__name__)
-	def getSceneExtension(self, origin: Any) -> Any:
-		'''Get the first supported Fusion scene extension.
-
-		Args:
-			origin: Prism callback origin.
-
-		Returns:
-			str: Scene file extension.
-		'''
-
-		return self.sceneFormats[0]
-		
-
-	#	Returns the framerange key/value to be used in the render command
-	@err_catcher(name=__name__)
-	def getFrameRangeRenderCmd(self, comp: Any, rSettings: dict[str, Any], group: Any) -> Any:
-		'''Build Fusion render frame arguments for an image state or render group.
-
-		Args:
-			comp: Composition associated with the render.
-			rSettings (dict): Render range and override settings.
-			group (bool): Whether the render belongs to a render group.
-
-		Returns:
-			dict or str: Fusion frame arguments, or an empty string on error.
-		'''
-
-		renderCmd = {}
-
-		try:
-			#	ImageRender
-			if not group:
-				#	Range types other than expression
-				if rSettings["rangeType"] != "Expression":
-					renderCmd['Start'] = rSettings["startFrame"]
-					renderCmd['End'] = rSettings["endFrame"]
-
-				#	Range type is expression	
-				else:
-					renderCmd["FrameRange"] = ", ".join(str(i) for i in rSettings["frames"])
-
-			#	RenderGroup
-			else:
-				#	If framerange override from group
-				if "frameOvr" in rSettings and rSettings["frameOvr"]:
-					#	If range type is not expression
-					if rSettings["rangeType"] != "Expression":
-						renderCmd['Start'] = int(rSettings["frame_start"])
-						renderCmd['End'] = int(rSettings["frame_end"])
-
-					#	If range type is expression	
-					else:
-						renderCmd["FrameRange"] = ", ".join(str(i) for i in rSettings["frames"])
-
-				#	If no override uses comp range
-				else:
-					renderCmd['Start'], renderCmd['End'] = self.getFrameRange(self)
-
-			return renderCmd
-		
-		except Exception as e:
-			logger.warning(f"ERROR: Failed to construct framerange renderCmd:\n{e}")
-			return ""
-
-
-	@err_catcher(name=__name__)
-	def getAppVersion(self, origin: Any) -> Any:
-		'''Get the version reported by the Fusion scripting connection.
-
-		Args:
-			origin: Prism callback origin.
-
-		Returns:
-			Fusion's version value, or None if unavailable.
-		'''
-
-		try:
-			return self.fusion.Version
-		except:
-			return None
-		
-		
-	@err_catcher(name=__name__)
-	def getFuseFormat(self, extension: str) -> Any:
-		'''Return the Fusion format name for an output extension, if supported.
-
-		Args:
-			extension (str): Output file extension.
-		'''
-		for fmt in self.outputFormats:
-			if fmt["extension"] == extension.lower():
-				fuseFormat = fmt["fuseName"]
-				return fuseFormat
-
-
-	# @err_catcher(name=__name__)							#	TODO - NEEDED???
-	# def updateReadNodes(self):
-	# 	updatedNodes = []
-	# 	comp = self.getCurrentComp()
-
-	# 	selNodes = comp.GetToolList(True, "Loader")
-	# 	if len(selNodes) == 0:
-	# 		selNodes = comp.GetToolList(False, "Loader")
-
-	# 	if len(selNodes):
-	# 		for k in selNodes:
-	# 			i = selNodes[k]
-	# 			curPath = comp.MapPath(i.GetAttrs()["TOOLST_Clip_Name"][1])
-
-	# 			newPath = self.core.getLatestCompositingVersion(curPath)
-
-	# 			if os.path.exists(os.path.dirname(newPath)) and not curPath.startswith(
-	# 				os.path.dirname(newPath)
-	# 			):
-	# 				firstFrame = i.GetInput("GlobalIn")
-	# 				lastFrame = i.GetInput("GlobalOut")
-
-	# 				i.Clip = newPath
-
-	# 				i.GlobalOut = lastFrame
-	# 				i.GlobalIn = firstFrame
-	# 				i.ClipTimeStart = 0
-	# 				i.ClipTimeEnd = lastFrame - firstFrame
-	# 				i.HoldLastFrame = 0
-
-	# 				updatedNodes.append(i)
-
-	# 	if len(updatedNodes) == 0:
-	# 		QMessageBox.information(
-	# 			self.core.messageParent, "Information", "No nodes were updated"
-	# 		)
-	# 	else:
-	# 		mStr = "%s nodes were updated:\n\n" % len(updatedNodes)
-	# 		for i in updatedNodes:
-	# 			mStr += i.GetAttrs()["TOOLS_Name"] + "\n"
-
-	# 		QMessageBox.information(
-	# 			self.core.messageParent, "Information", mStr)
-
-
-	
-
-	################################################
-	#                                              #
-	#                 THUMBNAIL                    #
-	#                                              #
-	################################################
-
-	@err_catcher(name=__name__)
-	def captureViewportThumbnail(self) -> Any:
-		'''Capture a thumbnail from the current composition while it is locked.
-
-		Returns:
-			The captured pixmap, or None if no thumbnail was produced.
-		'''
-		comp = self.getCurrentComp()
-
-		with Helper.LOCK_UNDO_BLOCK(comp):
-			thumb = self.wrapped_CaptureViewportThumbnail(comp)
-
-		return thumb
-
-
-	@err_catcher(name=__name__)
-	def wrapped_CaptureViewportThumbnail(self, comp: Any) -> Any:
-		'''Render a temporary thumbnail and restore existing Saver states.
-
-		Args:
-			comp: Fusion composition to capture.
-
-		Returns:
-			The captured pixmap, or None if no thumbnail was produced.
-		'''
-		#   Make temp dir and file
-		tempDir = os.path.join(self.pluginDirectory, "Temp")
-		if not os.path.exists(tempDir):
-			os.mkdir(tempDir)
-		thumbPath = os.path.join(tempDir, "FusionThumb.jpg")
-		thumbName = os.path.basename(thumbPath).split('.')[0]
-
-		#   Get Fusion API stuff
-		if not comp:
-			comp = self.getCurrentComp()
-
-		try:
-			thumbSaver = None
-			origSaverList = {}
-
-			#   Get tool through logic (Selected or Saver or last)
-			thumbTool = self.findThumbnailTool(comp)
-
-			if thumbTool:
-				#   Save pass-through state of all savers
-				origSaverList = self.origSaverStates("save", comp, origSaverList)
-
-				# Add a Saver tool to the composition
-				thumbSaver = Fus.addTool(comp, "Saver")
-
-				# Connect the Saver tool to the currently selected tool
-				thumbSaver.Input = thumbTool
-
-				# Set the path for the Saver tool
-				thumbSaver.Clip = os.path.join(tempDir, thumbName + ".jpg")
-
-				#   Get current frame number
-				currFrame = Fus.getCurrentFrame(comp)
-
-				#	Get Comps render range
-				origStartFrame, origEndFrame = Fus.getRenderRange(comp)
-
-				# Temporarily set the render range to the current frame
-				Fus.setRenderRange(comp, currFrame, currFrame)
-
-				# Render the current frame
-				comp.Render()
-
-				# Restore the original render range
-				Fus.setRenderRange(comp, origStartFrame, origEndFrame)
-
-			#   Deals with the frame number suffix added by Fusion rener
-			pattern = os.path.join(tempDir, thumbName + "*.jpg")
-			renderedThumbs = glob.glob(pattern)
-
-			if renderedThumbs:
-				renderedThumb = renderedThumbs[0]  # Assuming only one matching file
-				os.rename(renderedThumb, thumbPath)
-				logger.debug(f"Created Thumbnail from: {Fus.getToolName(thumbTool)}")
-			
-		except Exception as e:
-			logger.warning(f"ERROR: Filed to create thumbnail:\n{e}")
-
-		if thumbSaver:
-			try:
-				thumbSaver.Delete()
-			except:
-				pass
-
-		#   Restore pass-through state of orig savers
-		self.origSaverStates("load", comp, origSaverList)
-
-		#   Get pixmap from Prism
-		if os.path.isfile(thumbPath):
-			pm = self.core.media.getPixmapFromPath(thumbPath)
-		else:
-			pm = None
-
-		#   Delete temp dir
-		if os.path.exists(tempDir):
-			shutil.rmtree(tempDir)
-
-		return pm
-
-
-	# Handle Savers pass-through state for thumb capture
-	@err_catcher(name=__name__)
-	def origSaverStates(self, mode: str, comp: Any, origSaverList: bool) -> Any:
-		'''Save Saver passthrough states and enable passthrough, or restore them.
-
-		Args:
-			mode (str): "save" to capture states, or "load" to restore them.
-			comp: Fusion composition containing the Savers.
-			origSaverList: Mapping of Saver names to saved passthrough states.
-
-		Returns:
-			The updated Saver state mapping.
-		'''
-		# saverList = self.getSaverList(comp)
-		saverList = Fus.getAllToolsByType(comp, "Saver")
-		for tool in saverList:
-			toolName = Fus.getToolName(tool)
-
-			if mode == "save":
-				# Save the current pass-through state
-				origSaverList[toolName] = Fus.isPassThrough(comp, tool=tool)
-				Fus.setPassThrough(comp, tool=tool, passThrough=True)
-			elif mode == "load":
-				# Restore the original pass-through state
-				if toolName in origSaverList:
-					Fus.setPassThrough(comp, tool=tool, passThrough=origSaverList[toolName])
-
-		return origSaverList
-
-
-	#   Finds the tool to use for the thumbnail in priority
-	@err_catcher(name=__name__)
-	def findThumbnailTool(self, comp: Any) -> Any:
-		'''Choose the active tool, a Saver, or the last tool for a thumbnail.
-
-		Args:
-			comp: Fusion composition to inspect.
-
-		Returns:
-			The selected tool, or None if no suitable tool exists.
-		'''
-		# 1. Check the selected tool
-		currTool = comp.ActiveTool
-		if currTool:
-			return currTool
-
-		# 2. Check for any saver that is not pass-through
-		for tool in comp.GetToolList(False).values():
-			if self.isSaver(tool) and not Fus.isPassThrough(comp, tool=tool):
-				return tool
-
-		# 3. Check for any saver, even if pass-through
-		for tool in comp.GetToolList(False).values():
-			if self.isSaver(tool):
-				return tool
-
-		# 4. Fallback to the final tool in the flow
-		return Fus.getLastTool(comp) or None
-
-
-
-	###############################################
-	#											  #
-	#					NODES					  #
-	#											  #
-	###############################################
-
-	#   Checks if tool is a Saver, or custom Saver type
-	@err_catcher(name=__name__)
-	def isSaver(self, tool: Any) -> bool:
-		'''Check whether a Fusion tool is a Saver.
-
-		Args:
-			tool: Fusion tool to inspect.
-
-		Returns:
-			bool: True if the tool is a Saver.
-		'''
-		# Check if tool is valid
-		if not tool:
-			return False
-		try:
-			# Check if tool name is 'Saver' (should work if node is renamed)
-			if Fus.getToolType(tool) == "Saver":
-				return True
-			else:
-				return False
-		except:
-			return False
-	
-
-	#	Returns Fusion-legal Saver name base on State name
-	@err_catcher(name=__name__)
-	def getRendernodeName(self, stateName: str) -> Any:
-		'''Build a Fusion-legal Saver name from a state identifier.
-
-		Args:
-			stateName (str): State identifier.
-
-		Returns:
-			str: Saver name.
-		'''
-		legalName = Helper.getFusLegalName(stateName)
-		toolName = f"PrSAVER_{legalName}"
-
-		return toolName
-	
-	
-	#	Creates Saver with UUID associated with ImageRender state
-	@err_catcher(name=__name__)
-	def createRendernode(self, toolUID: Any, toolData: Any):
-		'''Create a Saver in a locked composition and undo group.
-
-		Args:
-			toolUID: UID identifying the Saver.
-			toolData: Saver configuration data.
-		'''
-		comp = self.getCurrentComp()
-
-		with Helper.LOCK_UNDO_BLOCK(comp, "Create Render Node"):
-			self.wrapped_createRendernode(toolUID, toolData, comp=comp)
-	
-
-	@err_catcher(name=__name__)
-	def wrapped_createRendernode(self, toolUID: Any, toolData: Any, comp: Any) -> Any:
-		'''Create and position a Saver if its UID is not already present.
-
-		Args:
-			toolUID: UID identifying the Saver.
-			toolData: Saver configuration data.
-			comp: Composition in which to create the Saver.
-
-		Returns:
-			The Saver, False on failure, or None if the composition is invalid.
-		'''
-		if not comp:
-			comp = self.getCurrentComp()
-		if self.sm_checkCorrectComp(comp):
-			if not Fus.toolExists(comp, toolUID):
-				#	Get selected Tool
-
-				selTools = Fus.getSelectedTools(comp)
-
-				#	Add Saver to Comp
-				sv = Fus.addTool(comp, "Saver", toolData)
-
-				#	Position Saver
-				if selTools:
-					try:
-						#	Move Render Node to the Right of the scene	
-						Fus.setToolPosRelative(comp, sv, selTools[0], 3)
-						# Fus.stackToolsByType(comp, sv)
-					except:
-						logger.debug(f"ERROR: Not able to position {toolData['toolName']}")
-
-			if sv:
-				logger.debug(f"Saver created for: {toolData['toolName']} - {toolData}")
-				return sv
-			else:
-				logger.warning(f"ERROR: Unable to create Saver for {toolData['toolName']}")
-				return False
-
-
-	#	Updates Saver tool name
-	@err_catcher(name=__name__)
-	def updateRendernode(self, toolUID: Any, toolData: Any):
-		'''Update a Saver in a locked composition and undo group.
-
-		Args:
-			toolUID: UID identifying the Saver.
-			toolData: Updated Saver configuration.
-		'''
-		comp = self.getCurrentComp()
-
-		with LOCK_UNDO_BLOCK(comp, "Update Render Node"):
-			self.wrapped_updateRendernode(toolUID, toolData, comp)
-
-
-	@err_catcher(name=__name__)
-	def wrapped_updateRendernode(self, toolUID: Any, toolData: Any, comp: Any) -> Any:
-		'''Configure an existing Saver in the supplied composition.
-
-		Args:
-			toolUID: UID identifying the Saver.
-			toolData: Updated Saver configuration.
-			comp: Fusion composition to update.
-
-		Returns:
-			The Saver if found, otherwise None.
-		'''
-		if self.sm_checkCorrectComp(comp):
-			sv = Fus.getToolByUID(comp, toolUID)
-
-			if sv:
-				#	Update Saver Info
-				Fus.configureTool(sv, toolData)
-				logger.debug(f"Saver updated: {toolData['toolName']}")
-			else:
-				logger.warning(f"ERROR: Not able to update: {toolData['toolName']}")
-
-			return sv
-		
-
-	#	Configures Saver filepath and image format
-	@err_catcher(name=__name__)
-	def configureRenderNode(self, toolUID: Any, toolData: Any):
-		'''Configure a Saver's output and check whether it has an input.
-
-		Args:
-			toolUID: UID identifying the Saver.
-			toolData: Saver output configuration.
-		'''
-		comp = self.getCurrentComp()
-		if self.sm_checkCorrectComp(comp):
-			sv = Fus.getToolByUID(comp, toolUID)
-			if sv:
-				#	Update Saver
-				Fus.configureTool(sv, toolData)
-
-				#	Check if Saver is connected to something
-				if Fus.hasConnectedInput(sv):
-					if "toolName" in toolUID:
-						logger.debug(f"Configured Saver: {toolData['toolName']}")
-					else:
-						logger.debug(f"Configured Saver: {toolData}")
-
-				else:
-					logger.debug(f"ERROR: Render Node is not connected: {toolUID}")
-			else:
-				logger.warning(f"ERROR: Render Node does not exist: {toolUID}")
-
-
-	#	Removes Node from Comp
-	@err_catcher(name=__name__)
-	def deleteNode(self, toolUID: Any, delAction: str):
-		'''Delete the identified Fusion tool when deletion is requested.
-
-		Args:
-			toolUID: UID identifying the tool.
-			delAction: Truthy when the tool should be deleted.
-		'''
-		comp = self.getCurrentComp()
-		if self.sm_checkCorrectComp(comp):
-			if delAction and Fus.toolExists(comp, toolUID):
-				#	Delete the Tool from the Comp
-				try:
-					tool = Fus.getToolByUID(comp, toolUID)
-					toolName = Fus.getToolName(tool)
-
-					tool.Delete()
-					logger.debug(f"Removed tool '{toolName}")
-
-				except:
-					logger.warning(f"ERROR:  Unable to remove tool from Comp: {toolUID}")
-
-	
 
 
 	################################################
-	#                                              #
-	#                 STATE MANAGER                #
-	#                                              #
-	################################################
-
-
-	#	Gets called from StateManager to get Import State type							#	NEEDED???
-	# @err_catcher(name=__name__)		
-	# def sm_getImportHandlerType(self, extension):
-	# 	return self.imageImportHandlers.get(extension.lower())
-
-
-	@err_catcher(name=__name__)
-	def sm_export_addObjects(self, origin:"PrismCore", objects: Any=None):
-		'''Add unique objects to an export state and save its settings.
-
-		Args:
-			origin: Export state receiving the objects.
-			objects: Objects to add, if supplied.
-		'''
-		if not objects:
-			objects = []  # get selected objects from scene
-
-		for i in objects:
-			if not i in origin.nodes:
-				origin.nodes.append(i)
-
-		origin.updateUi()
-		origin.stateManager.saveStatesToScene()
-
-
-	@err_catcher(name=__name__)
-	def getCamNodes(self, origin: Any, cur: bool=False) -> Any:
-		'''Return available camera choices for the export state.
-
-		Args:
-			origin: Export state requesting cameras.
-			cur (bool): Include the current view option.
-
-		Returns:
-			list: Camera choices; scene camera discovery is not implemented.
-		'''
-		sceneCams = []  # get cams from scene
-		if cur:
-			sceneCams = ["Current View"] + sceneCams
-
-		return sceneCams
-	
-
-	@err_catcher(name=__name__)												#	TODO - USED?
-	def getCamName(self, origin: Any, handle: Any) -> Any:
-		'''Resolve a camera handle to its display name.
-
-		Args:
-			origin: Export state requesting the name.
-			handle: Camera handle or "Current View".
-		'''
-		if handle == "Current View":
-			return handle
-
-		return str(nodes[0])
-	
-
-	@err_catcher(name=__name__)												#	TODO - USED?
-	def selectCam(self, origin: Any):
-		'''Select the export state's current camera if it is valid.
-
-		Args:
-			origin: Export state containing the camera.
-		'''
-		if Fus3d.isNodeValid(origin, origin.curCam):
-			select(origin.curCam)
-
-
-	@err_catcher(name=__name__)
-	def sm_export_startup(self, origin: Any):
-		'''Accept the export startup callback; no setup is implemented.
-
-		Args:
-			origin: Export state.
-		'''
-		pass
-
-	@err_catcher(name=__name__)
-	def sm_export_setTaskText(self, origin: Any, prevTaskName: str, newTaskName: str):
-		'''Update the export state's displayed task name.
-
-		Args:
-			origin: Export state.
-			prevTaskName (str): Previous task name.
-			newTaskName (str): New task name.
-		'''
-		origin.l_taskName.setText(newTaskName)
-
-
-	@err_catcher(name=__name__)
-	def sm_export_removeSetItem(self, origin: Any, node: Any):
-		'''Accept the remove-item callback; removal is not implemented.
-
-		Args:
-			origin: Export state.
-			node: Node to remove.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_export_clearSet(self, origin: Any):
-		'''Accept the clear-set callback; clearing is not implemented.
-
-		Args:
-			origin: Export state.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_export_updateObjects(self, origin: Any):
-		'''Accept the update-objects callback; updating is not implemented.
-
-		Args:
-			origin: Export state.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_export_exportShotcam(self, origin: Any, startFrame: int, endFrame: int, outputName: str) -> Any:
-		'''Request Alembic and FBX exports of the current shot camera.
-
-		Args:
-			origin: Export state containing the camera.
-			startFrame (int): First frame.
-			endFrame (int): Last frame.
-			outputName (str): Output path without the format extension.
-
-		Returns:
-			The FBX export callback result.
-		'''
-		result = self.sm_export_exportAppObjects(
-			origin,
-			startFrame,
-			endFrame,
-			(outputName + ".abc"),
-			nodes=[origin.curCam],
-			expType=".abc",
-		)
-		result = self.sm_export_exportAppObjects(
-			origin,
-			startFrame,
-			endFrame,
-			(outputName + ".fbx"),
-			nodes=[origin.curCam],
-			expType=".fbx",
-		)
-		return result
-
-
-	@err_catcher(name=__name__)
-	def sm_export_exportAppObjects(
-		self,
-		origin: Any,
-		startFrame: int,
-		endFrame: int,
-		outputName: str,
-		scaledExport: bool=False,
-		nodes: Optional[list[Any]]=None,
-		expType: Optional[str]=None,
-	):
-		'''Accept an object export request; exporting is not implemented.
-
-		Args:
-			origin: Export state.
-			startFrame (int): First frame.
-			endFrame (int): Last frame.
-			outputName (str): Output file path.
-			scaledExport (bool): Whether a scaled export was requested.
-			nodes (list): Optional objects to export.
-			expType (str): Optional export format.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_export_preDelete(self, origin: Any):
-		'''Accept the pre-delete export callback; no action is implemented.
-
-		Args:
-			origin: Export state being deleted.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_export_unColorObjList(self, origin: Any):
-		'''Restore the default export object list border.
-
-		Args:
-			origin: Export state containing the object list.
-		'''
-		origin.lw_objects.setStyleSheet(
-			"QListWidget { border: 3px solid rgb(50,50,50); }"
-		)
-
-
-	@err_catcher(name=__name__)
-	def sm_export_typeChanged(self, origin: Any, idx: int):
-		'''Accept the export type change callback; no action is implemented.
-
-		Args:
-			origin: Export state.
-			idx (int): Selected type index.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_export_preExecute(self, origin: Any, startFrame: int, endFrame: int) -> Any:
-		'''Return export warnings before execution.
-
-		Args:
-			origin: Export state.
-			startFrame (int): First frame.
-			endFrame (int): Last frame.
-
-		Returns:
-			list: Currently empty warning list.
-		'''
-		warnings = []
-
-		return warnings
-
-
-	@err_catcher(name=__name__)
-	def sm_export_loadData(self, origin: Any, data: Any):
-		'''Accept saved export data; no loading action is implemented.
-
-		Args:
-			origin: Export state.
-			data: Saved state data.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_export_getStateProps(self, origin: Any, stateProps: dict[str, Any]) -> Any:
-		'''Return the supplied export state properties.
-
-		Args:
-			origin: Export state.
-			stateProps (dict): Properties collected by Prism.
-
-		Returns:
-			dict: The supplied properties.
-		'''
-		stateProps.update()
-
-		return stateProps
-
-
-
-	################################################
-	#                                              #
-	#                 IMPORTIMAGES                 #
-	#                                              #
-	################################################
-
-
-	#	TODO  TEMP
-
-	# def makeImportData(self, context, aovDict, sourceData):
-	# 	#	Function to aggregate data into importData
-	# 	return Helper.makeImportData(self, context, aovDict, sourceData)
-
-
-
-	@err_catcher(name=__name__)
-	def imageImport(self, state: 'Image_ImportClass', importData: Dict[str, Any], sortMode: str) -> Any:
-		'''Import image media in a locked composition and undo group.
-
-		Args:
-			state: Image import state.
-			importData (dict): Media and file data to import.
-			sortMode (str): Loader sorting mode.
-
-		Returns:
-			The wrapped import result.
-		'''
-		logger.debug("Importing image media", sort_mode=sortMode)
-		comp = self.getCurrentComp()
-
-		with Helper.LOCK_UNDO_BLOCK(comp, "Import Media"):
-			result = self.wrapped_ImageImport(comp, state, importData, sortMode)
-
-		return result
-
-
-	#	Receives importData and adds the Loaders to the Comp
-	@err_catcher(name=__name__)
-	def wrapped_ImageImport(self, comp: Any, state: 'Image_ImportClass', importData: Dict[str, Any], sortMode: str) -> Any:
-		"""
-		Example importData:														#	TODO - Make sure this is correct
-			{		
-			'stateUID': '0b67a0f6',
-			'identifier': 'SingleLyr-MultiAOV',
-			'displayName': 'SingleLyr-MultiAOV',
-			'mediaType': '3drenders',
-			'itemType': 'shot',			(or 'asset')
-			'asset': 'monkey',			(based on 'itemType')
-			'sequence': '010_seq',		(based on 'itemType')
-			'shot': '010_shot',			(based on 'itemType')
-			'locations': {
-						'global': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002'
-						}, 
-			'path': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002\\AO',
-			'extension': '.exr',
-			'version': 'v002',
-			'aovs': ['AO', 'Beauty', 'DiffCol'],
-			'channels': ['RGBA],
-			'files': [
-						{
-							'basefile': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002\\AO\\010_MEDIA-010_MEDIA_SingleLyr-MultiAOV_v002_AO.0001.exr',
-							'identifier': 'SingleLyr-MultiAOV',
-							'aov': 'AO',
-							'channel': 'RGBA',
-							'version': 'v002',
-							'frame_start': 1,
-							'frame_end': 20
-						},
-						{
-							'basefile': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002\\Beauty\\010_MEDIA-010_MEDIA_SingleLyr-MultiAOV_v002_Beauty.0001.exr',
-							'identifier': 'SingleLyr-MultiAOV',
-							'aov': 'Beauty',
-							'channel': 'RGBA',
-							'version': 'v002',
-							'frame_start': 1,
-							'frame_end': 20
-						},
-						{
-							'basefile': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002\\DiffCol\\010_MEDIA-010_MEDIA_SingleLyr-MultiAOV_v002_DiffCol.0001.exr',
-							'identifier': 'SingleLyr-MultiAOV',
-							'aov': 'DiffCol',
-							'channel': 'RGBA',
-							'version': 'v002',
-							'frame_start': 1,
-							'frame_end': 20
-						}
-					]
-			}
-		
-		"""
-
-		flow = comp.CurrentFrame.FlowView
-
-		#	Initilizes the Update Message stuff
-		updated = False
-		updateMsgList = []
-
-		#	Setup Sorting/Wireless modes
-		sortNodes = False
-		addWireless = False
-		if sortMode == "Sorting & Wireless":
-			sortNodes = True
-			addWireless = True
-		elif sortMode == "Sorting Only":
-			sortNodes = True
-
-		try:
-			refX, refY = None, None
-			if sortNodes:
-				refNode = Fus.findLeftmostLowerTool(comp, 0.5)
-				if refNode:
-					refX, refY = Fus.getToolPosition(comp, refNode)
-					refData = Fus.getToolData(refNode) or {}
-					if refNode.GetAttrs("TOOLS_RegID") != "Loader" or refData.get("listType") != "import2d":
-						#	Leave space for both wireless nodes and a gap to the existing flow.
-						refX -= 4.5 if addWireless else 1.5
-
-			#	For each import item
-			for importItem in importData["files"]:
-				# Deselect all nodes
-				flow.Select()
-
-				#	Make base dict
-				toolData = {"nodeName": Fus.makeLdrName(importItem, importData),
-							"toolUID": importItem["fileUID"],
-							"mediaId": importData["identifier"],
-							"aov": importItem.get("aov", ""),
-							"channel": importItem.get("channel", ""),
-							"filepath": importItem["basefile"],
-							"fuseFormat": self.getFuseFormat(importData["extension"]),
-							"frame_start": importItem["frame_start"],
-							"frame_end": importItem["frame_end"],
-							"listType": "import2d",
-							"toolColor": importData["toolColor"]
-							}
-					
-				#	Add additional items if they exist
-				for key in ["displayName", "project_name", "project_path", "hierarchy", "mediaType", "stateUID", "asset",
-							"sequence", "shot", "itemType", "version", "extension", "redirect", "path", "paths", "locations"]:
-					
-					if key in importData:
-						toolData[key] = importData[key]
-
-				#	Get any Matching Tools already in the Comp
-				orig_toolUID = Fus.getUIDsFromImportData(comp, importItem, category="import2d", toolType="Loader")
-
-				#	Add Loader and configure
-				if len(orig_toolUID) == 0:
-					#	Import the image
-					leftmostNode = self.addImage(comp, toolData, sortNodes, addWireless, refX, refY)
-
-					#	Return if failed
-					if not leftmostNode:
-						logger.warning("ERROR: Unable to import Images - Failed to create Loader or wireless tools")
-						self.core.popup("ERROR: Unable to import Images - Failed to create Loader or wireless tools")
-						return False
-
-				#	Update loader if it already exists in the Comp
-				else:
-					updated = True
-					doImport = True
-					orig_toolUID = orig_toolUID[0]
-					updateRes, compareMsg = self.updateImport(comp, orig_toolUID, toolData)
-
-					updateMsgList.append(compareMsg)
-
-
-			##########################
-			# SORT ALL PRISM LOADERS #
-			##########################
-					
-			#	If Not Sorting
-			if not sortNodes:
-				logger.debug(f"Imported  {importData['identifier']} without sorting")
-				result = "Imported Image without Sorting"
-				doImport = True
-
-			#	If Sorting
-			else:
-				#	Sort and Arrange Loaders and Wireless tools
-				self.sortLoaders(comp, currentStateID=importData["stateUID"])
-
-				logger.debug(f"Imported  and sorted {importData['identifier']}")
-				result = "Imported Image without Sorting"
-				doImport = True
-
-			if updated:
-				return {"result": "updated", "updateMsgList": updateMsgList, "doImport": doImport}
-			else:
-				return {"result": result, "doImport": doImport}
-
-		except Exception as e:
-			logger.warning(f"ERROR:  Unable to import Images:\n{e}")
-			self.core.popup(f"ERROR:  Unable to import Images:\n{e}")
-
-
-	@err_catcher(name=__name__)
-	def addImage(self, comp: Any, toolData: Any, sortNodes: bool, addWireless: bool, refX: Optional[float]=None, refY: Optional[float]=None) -> Any:
-		'''Create and configure a Loader, with optional wireless tools.
-
-		Args:
-			comp: Fusion composition.
-			toolData: Loader configuration and media data.
-			sortNodes (bool): Position the Loader using the reference coordinates.
-			addWireless (bool): Add connected wireless tools.
-			refX (float): Optional horizontal reference position.
-			refY (float): Optional vertical reference position.
-
-		Returns:
-			The Loader, or False if creation fails.
-		'''
-		flow = comp.CurrentFrame.FlowView
-		toolUID = toolData["toolUID"]
-		toolsToColor = []
-
-		try:
-			if sortNodes and refX is not None and refY is not None:
-				#	Add and configure Loader below so it will not mess up Flow
-				ldr = Fus.addTool(comp, "Loader", toolData, xPos=refX , yPos=refY + 0.5)
-			else:
-				#	Add and configure Loader without positiong
-				ldr = Fus.addTool(comp, "Loader", toolData)
-		
-			if not ldr:
-				self.core.popup("ERROR: Unable to add Loader to Comp")
-				return False
-			
-			toolsToColor.append(ldr)
-
-		except:
-			logger.warning(f"ERROR: Unable to add Loader to Comp")
-			return False
-
-		# Deselect all
-		flow.Select()
-
-		if toolData["extension"] == ".exr":
-			#	Handle Multi-part .exrs
-			try:
-				channel = toolData["channel"]
-
-				#	Check if the file has parts
-				if ldr.Clip1.OpenEXRFormat.Part:
-					#	Get list of parts in file
-					parts = ldr.Clip1.OpenEXRFormat.Part.GetAttrs('INPIDT_ComboControl_ID')
-					#	Match and assign part
-					if channel in parts.values():
-						ldr.Clip1.OpenEXRFormat.Part = channel
-			except:
-				logger.warning(f"ERROR: Unable to assign multi-part .exr for ({channel})")
-
-			try:
-				#	Get available channels from Loader
-				loaderChannels = Fus.getLoaderChannels(ldr)
-				channelData = Fus.getChannelData(loaderChannels)
-
-				#	Get the channel list for the channel being processed
-				if len(channelData) > 0:
-					channelDict = channelData[toolData["channel"]]
-
-					# Dictionary to map channel types to attribute names
-					channel_attributes = {
-						'r': 'RedName', 'red': 'RedName',
-						'g': 'GreenName', 'green': 'GreenName',
-						'b': 'BlueName', 'blue': 'BlueName',
-						'a': 'AlphaName', 'alpha': 'AlphaName',
-						'x': 'RedName',
-						'y': 'GreenName',
-						'z': 'BlueName',
-						}
-
-					# Check if contains only a Z-channel (for Depth, Mist, etc)
-					z_channel = None
-					for channel_str in channelDict:
-						if re.search(r'\.z$', channel_str.lower()):
-							z_channel = channel_str
-
-					#	Assign the Z-channel to the R, G, B, and Z
-					if z_channel and len(channelDict) == 1:
-						ldr.Clip1.OpenEXRFormat.RedName = z_channel
-						ldr.Clip1.OpenEXRFormat.GreenName = z_channel
-						ldr.Clip1.OpenEXRFormat.BlueName = z_channel
-						ldr.Clip1.OpenEXRFormat.ZName = z_channel
-
-					else:
-						#	Match the attrs based on the dict
-						for channel_str in channelDict:
-							match = re.search(r'\.([a-z])$', channel_str.lower())
-
-							if match:
-								suffix = match.group(1)
-								attribute = channel_attributes.get(suffix)
-
-								#	Configure Loader channels based on dict
-								if attribute:
-									setattr(ldr.Clip1.OpenEXRFormat, attribute, channel_str)
-			except:
-				logger.warning("ERROR: Unable to assign image channels to Loader")
-				return False
-
-		#	If Add Wireless is enabled
-		if addWireless:
-			wireless = self.createWireless(toolUID)
-			if not wireless:
-				logger.warning(f"ERROR: Unable to create wireless nodes for Loader: {toolUID}")
-				try:
-					ldr.Delete()
-				except Exception as e:
-					logger.warning(f"ERROR: Unable to remove incomplete Loader:\n{e}")
-				return False
-			wireless_IN, wireless_OUT = wireless
-			toolsToColor.extend([wireless_IN, wireless_OUT])
-
-		#	Color Tools if Color Selected
-		if toolData['toolColor'] != "Clear Color":
-			#   Get rgb color from dict
-			colorRGB = self.fusionToolsColorsDict[toolData['toolColor']]
-            #   Color tool
-			self.colorTools(toolsToColor, colorRGB)
-			
-		return ldr
-			
-
-	@err_catcher(name=__name__)
-	def updateImport(self, comp: Any, orig_toolUID: Any, toolData: Any) -> tuple[Any, ...]:
-		'''Update an existing Loader and compare its previous and new versions.
-
-		Args:
-			comp: Fusion composition.
-			orig_toolUID: UID of the existing Loader.
-			toolData: New media data.
-
-		Returns:
-			tuple: Version comparison result and message.
-		'''
-		#	Get original node data from database
-		origTool = Fus.getToolByUID(comp, orig_toolUID)
-		origToolData = Fus.getToolData(origTool)
-		
-		#	Make copy of original data
-		updateData = origToolData.copy()
-
-		#	Update data with new values
-		updateData["version"] = toolData["version"]
-		updateData["filepath"] = toolData["filepath"]
-		updateData["frame_start"] = toolData["frame_start"]
-		updateData["frame_end"] = toolData["frame_end"]
-		updateData["nodeName"] = Fus.makeLdrName(updateData, toolData)
-
-		#	Get original Loader
-		ldr = Fus.getToolByUID(comp, orig_toolUID)
-		#	Update Loader config
-		Fus.configureTool(ldr, updateData)
-
-		#	Get version compare message
-		compareRes, compareMsg = Helper.compareVersions(origToolData, toolData)
-
-		return compareRes, compareMsg
-
-
-	#	Creates and adds a Wireless set to the Loader
-	#	This uses an AutoDomain tool for the "IN" and a macro for the "OUT".
-	@err_catcher(name=__name__)
-	def createWireless(self, toolUID: Any) -> Optional[tuple[Any, Any]]:
-		'''Create and connect the wireless nodes associated with a Loader.
-
-		Args:
-			toolUID: Prism UID of the source Loader.
-
-		Returns:
-			tuple or None: AutoDomain and macro tools, or None on failure.
-		'''
-		comp = self.getCurrentComp()
-		flow = comp.CurrentFrame.FlowView
-		wireless_IN = None
-		wireless_OUT = None
-		macroName = None
-		pasteAttempted = False
-		success = False
-		
-		try:
-			ldr = Fus.getToolByUID(comp, toolUID)
-			if not ldr:
-				logger.warning(f"ERROR: Loader not found for UID: {toolUID}")
-				return None
-			ldrData = Fus.getToolData(ldr)
-			baseName = Fus.makeWirelessName(ldrData)
-			if not baseName:
-				logger.warning(f"ERROR: Unable to determine wireless name for Loader: {toolUID}")
-				return None
-
-			wirelessOutUID = Helper.createUUID()
-			macroName = "PrismWireless_" + wirelessOutUID
-			if comp.FindTool(macroName):
-				logger.warning(f"ERROR: Wireless macro name already exists: {macroName}")
-				macroName = None
-				return None
-
-			settingPath = os.path.join(os.path.dirname(__file__), "..", "Tools", "Wireless_OUT.setting")
-			with open(settingPath, encoding="utf-8") as settingFile:
-				macroSettings = bmd.readstring(settingFile.read())
-				
-			macroSettings["Tools"] = {macroName: macroSettings["Tools"]["Wireless_OUT"]}
-			macroSettings["ActiveTool"] = macroName
-
-			#	Create tools without automatic connections, then wire both links explicitly.
-			wireless_IN = Fus.addTool(comp, "AutoDomain", autoConnect=0)
-			if not wireless_IN:
-				logger.warning("ERROR: Unable to create AutoDomain tool")
-				return None
-			flow.Select()
-			pasteAttempted = True
-			pasted = comp.Paste(macroSettings)
-			wireless_OUT = comp.FindTool(macroName)
-			if not pasted or not wireless_OUT:
-				logger.warning("ERROR: Unable to create Wireless OUT macro")
-				return None
-			if (wireless_OUT.GetAttrs("TOOLS_RegID") != "MacroOperator"
-					or not wireless_OUT.FindMainOutput(1)
-					or wireless_OUT.GetInput("HideInputs") != 1):
-				logger.warning("ERROR: Wireless OUT macro is missing its output or hidden-input setting")
-				return None
-			if not Fus.connectTools(ldr, wireless_IN):
-				logger.warning("ERROR: Unable to connect Loader to AutoDomain")
-				return None
-			if not wireless_OUT.ConnectInput("MainInput1", wireless_IN):
-				logger.warning("ERROR: Unable to connect AutoDomain to Wireless OUT macro")
-				return None
-
-			#	Match the default orange from the original pasted tools.
-			color = {"R": 0.92156862745098, "G": 0.431372549019608, "B": 0}
-			wireless_IN.TileColor = color
-			wireless_OUT.TileColor = color
-			wireless_IN_name = baseName + '_IN'
-			wireless_OUT_name = baseName + '_OUT'
-
-			#	Temporarily Set Positions of Tools
-			Fus.setToolPosRelative(comp, wireless_IN, ldr, 1.5)
-			Fus.setToolPosRelative(comp, wireless_OUT, wireless_IN, 1.5)
-			
-			#	Get Loader's Original Data
-			lData = ldrData.copy()
-
-			#	List of Keys that are not needed in the Wireless Tools
-			keysToDelete = ["nodeName",
-							"version",
-							"filepath",
-							"extension",
-							"fuseFormat",
-							"frame_start",
-							"frame_end",
-							"connectedNodes"]
-			
-			#	Make Generic Wireless Data using Loader Data deleting the keys
-			wData = {key: value for key, value in lData.items() if key not in keysToDelete}
-
-			#	Make Wireless_In data
-			w_inData = wData.copy()
-			#	Make Wireless_In UID and add to its Data
-			wirelessInUID = Helper.createUUID()
-			w_inData["toolUID"] = wirelessInUID
-			w_inData["nodeName"] = wireless_IN_name
-			#	Add Data to the Database
-			Fus.configureTool(wireless_IN, w_inData)
-
-			#	Make Wireless_Out data
-			w_outData = wData.copy()
-			#	Make Wireless_Out UID and add to its Data
-			w_outData["toolUID"] = wirelessOutUID
-			w_outData["nodeName"] = wireless_OUT_name
-			#	Add Data to the Database
-			Fus.configureTool(wireless_OUT, w_outData)
-
-			#	Select the wireless out
-			flow.Select()
-			comp.SetActiveTool(wireless_OUT)
-
-			#	Add Wireless Nodes to Loader's Data
-			lData["connectedNodes"] = {"wireless_IN": wirelessInUID,
-											"wireless_OUT": wirelessOutUID}
-			Fus.configureTool(ldr, lData)
-
-			logger.debug(f"Created Wireless nodes for: {ldr.Name}")
-			success = True
-			return wireless_IN, wireless_OUT
-
-		except Exception as e:
-			logger.warning(f"ERROR:  Could not add wireless nodes:\n{e}")
-		finally:
-			if not success:
-				if pasteAttempted and not wireless_OUT and macroName:
-					try:
-						wireless_OUT = comp.FindTool(macroName)
-					except Exception as cleanupError:
-						logger.warning(f"ERROR: Could not find incomplete wireless macro:\n{cleanupError}")
-				for tool in (wireless_OUT, wireless_IN):
-					if tool:
-						try:
-							tool.Delete()
-						except Exception as cleanupError:
-							logger.warning(f"ERROR: Could not remove incomplete wireless tool:\n{cleanupError}")
-
-
-	@err_catcher(name=__name__)
-	def get_all_items(self, tree_widget: Any) -> Any:
-		'''Return all items and descendants in a tree widget.
-
-		Args:
-			tree_widget: Tree widget to traverse.
-		'''
-		def recurse_items(parent: Any) -> Any:
-			'''Return all descendants of a tree item.'''
-			items = []
-			for i in range(parent.childCount()):
-				child = parent.child(i)
-				items.append(child)
-				items.extend(recurse_items(child))
-			return items
-
-		all_items = []
-		for i in range(tree_widget.topLevelItemCount()):
-			top_item = tree_widget.topLevelItem(i)
-			all_items.append(top_item)
-			all_items.extend(recurse_items(top_item))
-		return all_items
-
-
-	@err_catcher(name=__name__)
-	def getImageStatesIDs(self)->list[Any]:
-		'''Return the UIDs of image import states in the State Manager.'''
-		sm = self.MP_stateManager
-		items = self.get_all_items(sm.tw_import)
-		imageImports:list = []
-		for item in items:
-			if item.ui.className == "Image_Import":
-				props = item.ui.getStateProps()
-				taskName = props["displayName"]
-				stateUID = item.ui.stateUID
-				imageImports.append(stateUID)
-		return imageImports
-	
-
-	@err_catcher(name=__name__)
-	def selectAllStateLoaders(self):
-		'''Select Fusion tools associated with all image import states.'''
-		#   Get Fusion objects
-		comp = self.getCurrentComp()
-		flow = comp.CurrentFrame.FlowView
-		#	All State iDs
-		imagestateuids:list = self.getImageStatesIDs()
-		allstatetools:list = []
-		#   All State Tool UIDS
-		for stateUID in imagestateuids:
-			stateTools = Fus.getToolsFromStateUIDs(comp, stateUID)
-			allstatetools += stateTools
-
-		#   Select each Tool
-		flow.Select()
-		for tool in allstatetools:
-			flow.Select(tool)
-
-
-	#	Sort and arrange all Prism Loaders 
-	@err_catcher(name=__name__)
-	def sortLoaders(self, comp: Any, currentStateID: dict[str, Any]=None, getfeedback:bool=False, offset: float=1.5, flowThresh: int=100, toolThresh: int=3, horzGap: float=1.1, vertGap: int=1) -> Any:
-		'''Arrange Prism Loaders and their connected wireless tools in the flow.
-
-		Args:
-			comp: Fusion composition to sort.
-			currentStateID: Optional state UID not yet present in the manager.
-			getfeedback (bool): Show a completion popup.
-			offset (float): Offset below an unrelated reference Loader.
-			flowThresh (int): Horizontal distance limit for candidate Loaders.
-			toolThresh (int): Distance threshold for repositioning wireless output.
-			horzGap (float): Horizontal spacing between connected tools.
-			vertGap (int): Vertical spacing between Loaders.
-		'''
-		flow = comp.CurrentFrame.FlowView
-
-		posRefNode = Fus.findLeftmostUpperTool(comp, toolType="Loader")
-		if not posRefNode:
-			return self.core.popup("Nothing to Sort", severity="info")
-		
-		stateuids:list = self.getImageStatesIDs()
-		# In case the state object has not been created and can't be listed or queried.
-		if currentStateID and not currentStateID in stateuids:
-			stateuids.append(currentStateID)
-
-		#   Get the left-most and bottom-most Loader within a threshold.
-		leftmostpos, bottommostpos = Fus.getToolPosition(comp, posRefNode)
-
-		#   We get only the loaders within a threshold from the leftmost and who were created by prism.
-		try:
-			start=time.time()
-			loaders = [l for l in comp.GetToolList(False, "Loader").values()
-					if (
-						abs(Fus.getToolPosition(comp, l)[0] - leftmostpos) <= flowThresh
-						and l.GetData("Prism_UUID")
-						and l.GetData('Prism_ToolData')
-						and l.GetData('Prism_ToolData').get("stateUID") in stateuids
-						)
-						]
-			# We sort top to bottom to get the topmost position among these
-			loaderstop2bot = sorted(loaders, key=lambda ld: Fus.getToolPosition(comp, ld)[1])
-			
-		except:
-			logger.warning("ERROR: Cannot sort loaders - unable to resolve threshold in the flow")
-			return
-
-		# Create a mapping for UID priority
-		uid_index = {uid: index for index, uid in enumerate(stateuids)}
-
-		# Sort first by UID block using the index on the sorted function, then by name
-		# Sort primarily by the UID order (using its numeric rank from uid_index) If multiple entries share the same UID, sort alphabetically by name
-		sortedloaders = sorted(loaders, key=lambda ld: (uid_index[ld.GetData("Prism_ToolData").get("stateUID")], ld.Name.lower()))
-					
-		# if refNode is not part of nodes to sort we move the nodes down so they don't overlap it.
-		refInNodes = any(ldr.Name == posRefNode.Name for ldr in sortedloaders)
-
-		if len(sortedloaders) < 1:
-			return
-		# To check if a node is in a layer or if we've switched layers, we first store a refernce layer
-		# update it and compare it in each iteration.
-		lastLoaderLyr = sortedloaders[0].GetData("Prism_ToolData").get("mediaId")
-
-		try:
-			new_X = leftmostpos
-			new_Y = Fus.getToolPosition(comp, loaderstop2bot[0])[1]
-
-			if not refInNodes:
-				new_Y = bottommostpos + offset
-
-			for ldr in sortedloaders:
-				#   Get Loader data
-				ldrData = Fus.getToolData(ldr)
-				lyrNm = ldrData['mediaId']
-
-				#	Gets the connected tools if any
-				connectedTools = ldrData.get("connectedNodes", None)
-
-				if connectedTools:
-					# Gets the wireless nodes if available
-					inNode = Fus.getToolByUID(comp, connectedTools.get("wireless_IN"))
-					outNode = Fus.getToolByUID(comp, connectedTools.get("wireless_OUT"))
-				else:
-					inNode, outNode = None, None
-
-				# Get input object connected to Loader
-				nextToolInput = Fus.getInputsFromOutput(ldr)
-				nextTool = nextToolInput[0].GetTool() if nextToolInput else None
-				nextToolName = nextTool.Name if nextTool else None
-
-				# Get Wireless_IN position before moving (only if inNode exists)
-				inNodeOrigPos = Fus.getToolPosition(comp, inNode) if inNode else None
-
-				# Adjust vertical position for the Loader
-				if lyrNm != lastLoaderLyr:
-					new_Y += vertGap
-
-				# Set Loader position
-				Fus.setToolPosition(flow, ldr, new_X, new_Y)
-
-				# Only handle connections if there are connected tools
-				if inNode and nextTool:
-					if nextToolName != inNode.Name:
-						# Connect Loader to nextTool
-						Fus.connectTools(ldr, nextTool)
-						# Position nextTool to the right of the Loader
-						Fus.setToolPosRelative(comp, nextTool, ldr, horzGap)
-						# Connect nextTool to _IN
-						Fus.connectTools(nextTool, inNode)
-						# Position Wireless_IN to the right of the Loader
-						Fus.setToolPosRelative(comp, inNode, ldr, horzGap * 2)
-					else:
-						# Connect Loader to Wireless IN
-						Fus.connectTools(ldr, inNode)
-						# Position Wireless_IN to the right of the Loader
-						Fus.setToolPosRelative(comp, inNode, ldr, horzGap * 2)
-
-				if outNode and inNode:
-					# If _OUT and _IN are within toolThresh, position _OUT
-					if Fus.isToolNearTool(comp, outNode, refPos=inNodeOrigPos, thresh=toolThresh):
-						Fus.setToolPosRelative(comp, outNode, inNode, horzGap)
-
-				# Increment vertical position for next Loader
-				new_Y += vertGap
-				lastLoaderLyr = lyrNm
-			
-			logger.debug("Sorted Nodes")
-			
-			if getfeedback:
-				self.core.popup("Sorted!", severity="info")
-
-		except Exception as e:
-			logger.warning(f"ERROR: Failed to sort nodes:\n{e}")
-
-
-	#	Scans and Creates ImageImport State for Discovered Loaders
-	@err_catcher(name=__name__)
-	def scanCompForNewLoaders(self, stateManager: 'StateManager'):
-		'''Create image import states for unassociated Prism Loaders.
-
-		Args:
-			stateManager: State Manager receiving the new states.
-		'''
-		comp = self.getCurrentComp()
-
-		if self.scanComp not in ["Auto", "Prompt"]:
-			logger.debug("Comp Scan is Disabled")
-			return
-
-		#	Read State Data from Comp
-		stateData_raw = Fus.sm_readStates(comp)
-		stateData_json = self.core.configs.readJson(data=stateData_raw)
-		stateData = stateData_json.get("states", []) if stateData_json else []
-
-		#	Collect existing stateUIDs
-		stateUIDs = {state["stateUID"] for state in stateData if "stateUID" in state}
-
-		#	Get all Prism Loaders
-		prismLoaders = Fus.getAllPrismTools(comp, category="import2d", toolType="Loader")
-
-		#	Group Missing Loaders by State UUID
-		groupedLoaders = defaultdict(list)
-		for tool in prismLoaders:
-			tData = Fus.getToolData(tool)
-			if not tData:
-				continue
-
-			stateUID = tData.get("stateUID")
-			if stateUID and stateUID not in stateUIDs:
-				groupedLoaders[stateUID].append((tool, tData))
-
-		#	Make Dict for Each State UUID
-		for stateUID, toolGroup in groupedLoaders.items():
-			toolItems = []
-			
-			for tool, tData in toolGroup:
-				toolItems.append({
-					"loader": tool,
-					"tData": tData
-				})
-
-			if not toolItems:
-				continue
-
-			#	Make Prism Context from Tool Data
-			orig_tData = toolItems[0]["tData"]
-			pData = Helper.convertToolDataToPrismData(orig_tData)
-
-			#	Make Settings Data
-			settings = {
-				"stateUID": stateUID,
-				"pData": pData,
-				"tools": toolItems
-			}
-
-
-			#	If Prompt Mode ask Question
-			if self.scanComp == "Prompt":
-
-				text = ("Fusion Loader(s) have been detected that are Not\n"
-						"Associated with an Import State in the State Manager.\n\n"
-						"Would you like to add an Import State for:\n\n\n"
-						f"    '{orig_tData['mediaId']}'")
-				
-				title = "Add Import State?"
-
-				result = self.core.popupQuestion(text, title=title)
-
-				#	Abort if not Yes
-				if result != "Yes":
-					return
-
-			#	Call to Add Import State with Settings Data
-			self.addImportState(stateManager, "Image_Import", useUi=False, settings=settings)
-
-
-
-
-	################################################
-	#                                              #
-	#                   IMPORT3D                   #
-	#                                              #
-	################################################
-
-
-	#	Imports or updates USD scene or object
-	@err_catcher(name=__name__)
-	def importUSD(self, origin: Any, UUID: Any, toolData: Any, update: bool=False) -> Any:
-		'''Import or update a USD tool in an undo group.
-
-		Args:
-			origin: Import state.
-			UUID: State tool UID.
-			toolData: USD Loader configuration.
-			update (bool): Update an existing tool when available.
-
-		Returns:
-			The import result and whether the import proceeded.
-		'''
-
-		logger.debug("Importing USD tools", state_uid=UUID, update=update)
-		comp = self.getCurrentComp()
-		flow:FlowView_ = comp.CurrentFrame.FlowView
-
-		if self.sm_checkCorrectComp(comp):
-			with Helper.LOCK_UNDO_BLOCK(comp, "Import USD"):
-				flow.InsertBookmark("USD_Import")
-				result = self.wrapped_importUSD(origin, UUID, toolData, update)
-
-				bookmarks = flow.GetBookmarkList()
-				last_item = bookmarks.popitem()
-				flow.SetBookmarkList(bookmarks)
-
-		else:
-			logger.warning("ERROR: Unable to import USD")
-			return {"result": False, "doImport": False}
-
-		return result
-	
-	
-	#	Imports or updates USD scene or object
-	@err_catcher(name=__name__)
-	def wrapped_importUSD(self, origin: Any, UUID: Any, toolData: Any, update: bool=False) -> dict[str, Any]:
-		'''Create or configure a USD Loader.
-
-		Args:
-			origin: Import state.
-			UUID: State tool UID.
-			toolData: USD Loader configuration.
-			update (bool): Update an existing tool when available.
-
-		Returns:
-			dict: Import result and whether the import proceeded.
-		'''
-		
-		comp = self.getCurrentComp()
-		importRes = False
-
-		#	Add new uLoader if not update or if the Tool is not in the Comp
-		if not update or not Fus.toolExists(comp, UUID):
-			try:
-				#	Add tool
-				uLdr = Fus.addTool(comp, "uLoader", toolData)
-
-				logger.debug(f"Imported USD object: {toolData['product']}")
-
-			except Exception as e:
-				logger.warning(f"ERROR: Unable to import USD object:\n{e}")
-				return {"result": False, "doImport": False}
-			
-			if uLdr:
-				importRes = True
-
-			#	Color Tool if Color Selected
-			if toolData['toolColor'] != "Clear Color":
-				#   Get rgb color from dict
-				colorRGB = self.fusionToolsColorsDict[toolData['toolColor']]
-				#   Color tool
-				self.colorTools([uLdr], colorRGB)
-		
-		#	Update uLoader
-		else:
-			try:
-				#	Get tool
-				tool = Fus.getToolByUID(comp, UUID)
-				#	 Update tool data
-				uLdr = Fus.configureTool(tool, toolData)
-
-				logger.debug(f"Updated uLoader: {toolData['toolName']}")
-				importRes = True
-
-			except Exception as e:
-				logger.warning(f"ERROR: Failed to update uLoader:\n{e}")
-
-			if uLdr:
-				importRes = True
-
-		return {"result": importRes, "doImport": importRes}
-	
-
-	#	Creates simple USD scene - adds uMerge and uRender to uLoader
-	@err_catcher(name=__name__)
-	def createUsdScene(self, origin: Any, UUID: Any):
-		'''Create a basic USD scene in a locked undo group.
-
-		Args:
-			origin: Import state.
-			UUID: UID of the imported USD tool.
-		'''
-		comp = self.getCurrentComp()
-		
-		if self.sm_checkCorrectComp(comp):
-			with Helper.LOCK_UNDO_BLOCK(comp, "Create USD Scene"):
-				self.wrapped_createUsdScene(origin, UUID, comp)
-
-		else:
-			logger.warning("ERROR: Unable to create USD scene")
-
-
-	@err_catcher(name=__name__)
-	def wrapped_createUsdScene(self, origin: Any, UUID: Any, comp: Any):
-		'''Create a basic USD scene for an imported tool.
-
-		Args:
-			origin: Import state.
-			UUID: UID of the imported USD tool.
-			comp: Composition supplied by the caller.
-		'''
-		try:
-			Fus3d.createUsdScene(self, origin, UUID)
-			logger.debug(f"Created USD Scene for {UUID}")
-
-		except Exception as e:
-			logger.warning(f"ERROR: Unable to create USD scene:\n{e}")
-
-
-
-	#	Creates group with uTextures and uShader
-	@err_catcher(name=__name__)
-	def createUsdMaterial(self, origin: Any, UUID: Any, texData: int, update: bool=False) -> Any:
-		'''Create or update a USD texture material in an undo group.
-
-		Args:
-			origin: Material import state.
-			UUID: Material state UID.
-			texData: Material and texture configuration.
-			update (bool): Update an existing material.
-
-		Returns:
-			The wrapped material import result.
-		'''
-		comp = self.getCurrentComp()
-		flow:FlowView_ = comp.CurrentFrame.FlowView
-
-		with Helper.LOCK_UNDO_BLOCK(comp, "Create USD Material", lock=False):
-			flow.InsertBookmark("USDmat_Import")
-			result = self.wrapped_createUsdMaterial(origin, UUID, texData, update)
-
-		return result
-
-
-	#	Creates group with uTextures and uShader
-	@err_catcher(name=__name__)
-	def wrapped_createUsdMaterial(self, origin: Any, UUID: Any, texData: int, update: bool) -> Any:
-		'''Create or update the shader and texture tools for a USD material.
-
-		Args:
-			origin: Material import state.
-			UUID: Material state UID.
-			texData: Material and texture configuration.
-			update (bool): Update an existing material.
-
-		Returns:
-			The material import result.
-		'''
-		comp = self.getCurrentComp()
-		flow = comp.CurrentFrame.FlowView
-
-																		#	TODO add more connection types
-																		#	TODO handle ARM type (AO, ROUGH, MET)
-																		#	It seems Fusion cannot manipulate uTextures
-		#	If Update, just toggle Tool bypass
-		if update:
-			try:
-				tool = Fus.getToolByUID(comp, UUID)
-				sData = Fus.getToolData(tool)
-				groupUID = sData["connectedNodes"]["Group"]
-				Fus.setPassThrough(comp, nodeUID=groupUID, passThrough=True)
-				Fus.setPassThrough(comp, nodeUID=groupUID, passThrough=False)
-
-				return {"result": True, "doImport": True}
-			except:
-				logger.warning("ERROR: Failed to update USD Material")
-				return {"result": False, "doImport": False}
-
-		#	Add uShader
-		try:
-			#	Configure Data
-			shdData = texData.copy()
-			del shdData["texFiles"]
-			shdData["toolName"] = f"{texData['toolName']}_uShader"
-			shdData["shaderName"] = texData["shaderName"]
-		
-			#	Get Positions to not mess up flow
-			lastClicked = Fus.findLastClickPosition(comp)
-			leftTool = Fus.findLeftmostLowerTool(comp, threshold=10)
-			left_x, left_y = Fus.getToolPosition(comp, leftTool)
-			temp_x = left_x - 20
-			temp_y = left_y - 20
-
-			#	Add uShader tool
-			uShader = Fus.addTool(comp, "uShader", shdData, temp_x, temp_y)
-			logger.debug(f"Added uShader: {shdData['toolName']}")
-		
-		except Exception as e:
-			logger.warning(f"ERROR: Unable to add uShader to Comp:\n{e}")
-			return False
-
-		#	Handle textures
-		try:
-			connectedTexs = {}
-			for texture in texData["texFiles"]:
-				#	Create UIDs for each texture
-				toolUID = Helper.createUUID()
-				#	Configure texture data
-				texDict = {}
-				texDict["toolUID"] = toolUID
-				texDict["stateUID"] = texData["stateUID"]
-				texDict["toolName"] = f"{texData['toolName']}_{texture['map'].upper()}"
-				texDict["shaderName"] = texData["shaderName"]
-				texDict["texMap"] = texture["map"].upper()
-				texDict["uTexFilepath"] = texture["path"]				
-
-				#	Add uTexture
-				uTexture = Fus.addTool(comp, "uTexture", texDict, temp_x, temp_y)
-
-				if uTexture:
-					#	Add to Connected Textures Dict
-					connectedTexs[f"Tex_{texture['map'].upper()}"] = toolUID
-
-		except Exception as e:
-			logger.warning(f"ERROR: Unable to add uTextures to Comp:\n{e}")
-			return False
-
-		#	Add connected tools to uShader Data
-		updateDict = {"connectedNodes": connectedTexs}
-		Fus.updateToolData(uShader, updateDict)
-
-		#	Get tool for each UID
-		texTools = [tool for uid in connectedTexs.values() if (tool := Fus.getToolByUID(comp, uid))]
-		#	Stack uTextures and get the average position
-		xPos, yPos = Fus.stackToolsByList(comp, texTools, yoffset=0.6)
-		#	Moves uShader to the right of the stack
-		Fus.setToolPosition(flow, uShader, xPos+1, yPos)
-
-		logger.debug("Added uTextures to Comp")
-		
-		#	Make texture connections
-		for tool in texTools:
-			try:
-				#	Get tool data
-				toolData = Fus.getToolData(tool)
-
-				#	Get map type from data
-				mapType = (toolData.get("texMap", None)).lower()
-				#	Get uShader connection data from map type
-				connectionData = self.connectDict.get(mapType, None)
-				#	Extract input name and colorspace
-				mapInput = connectionData.get("input", None)
-
-				#	Connect the tool to the uShader using mapInput
-				uShader[mapInput] = tool
-
-				logger.debug(f"Connected {tool.Name} to uShader_{mapInput}")
-				
-			except:
-				logger.warning(f"ERROR: Failed to connect {tool.Name} to uShader.")
-
-		toolToColor = []
-
-		#	Make Group
-		try:
-			#	Make list of tools to add to group
-			groupTools = texTools
-			groupTools.append(uShader)
-			
-			#	Make group name
-			groupName = f"MAT_{texData['shaderName']}"
-
-			#	Create group
-			groupUID, newToolsUIDs = Fus.groupTools(comp,
-													self,
-													groupName,
-													groupTools,
-													outputTool=uShader,
-													pos=lastClicked)
-			
-			#	Make Group Data
-			groupData = {"groupName": texData['shaderName'],
-							"stateUID": texData["stateUID"],
-							"shaderName": texData["shaderName"],
-							"connectedNodes": newToolsUIDs}
-			
-
-			#	Get Group Tool
-			groupTool = Fus.getToolByUID(comp, groupUID)
-			toolToColor.append(groupTool)
-
-			#	Uodate Group and add to Database
-			Fus.configureTool(groupTool, groupData)
-
-			#	Add Group UID to uShader database record
-			updateDict["connectedNodes"]["Group"] = groupUID
-			Fus.updateToolData(uShader, updateDict)
-
-			logger.debug(f"Created shader group: {groupName}")
-
-		except Exception as e:
-			logger.warning("ERROR: Failed to create group")
-
-		#	Set the colorspace for textures
-		#	(have to do it at the end since it gets reset in the group creation)
-		if newToolsUIDs:
-			for uid in newToolsUIDs:
-				try:
-				#	Get tool data
-					tool = Fus.getToolByUID(comp, uid)
-					toolData = Fus.getToolData(tool)
-					toolToColor.append(tool)
-
-					#	Get map type from data
-					mapType = toolData.get("Prism_TexMap", None)
-					mapType = mapType.lower() if mapType is not None else None
-
-					if mapType:
-						#	Get colorspace from map type
-						connectionData = self.connectDict.get(mapType, None)
-						colorspace = connectionData.get("colorspace", None)
-
-						#	Change to Fusion integer
-						colorCode = 0
-						if colorspace == "sRGB":
-							colorCode = 1
-
-						#	Set the tools colorspace
-						tool["SourceColorSpace"] = colorCode
-
-						logger.debug(f"Configured SourceColorSpace for {tool.Name}")
-
-				except:
-					logger.warning(f"ERROR: Not able to set Source ColorSpace for {tool.Name}.")
-
-			#	Color Tools if Color Selected
-			if texData['toolColor'] != "Clear Color":
-				#   Get rgb color from dict
-				colorRGB = self.fusionToolsColorsDict[texData['toolColor']]
-				#   Color tool
-				self.colorTools(toolToColor, colorRGB)
-
-
-	#	Creates MaterialX tool
-	@err_catcher(name=__name__)
-	def createUsdMatX(self, origin: Any, UUID: Any, texData: int, update: bool=False) -> Any:
-		'''Create or update a MaterialX tool in a locked undo group.
-
-		Args:
-			origin: Material import state.
-			UUID: Material state UID.
-			texData: MaterialX tool configuration.
-			update (bool): Update an existing tool.
-
-		Returns:
-			The wrapped MaterialX import result.
-		'''
-		comp = self.getCurrentComp()
-		flow:FlowView_ = comp.CurrentFrame.FlowView
-
-		with Helper.LOCK_UNDO_BLOCK(comp, "Import USD MaterialX"):
-			flow.InsertBookmark("USDmatX_Import")
-			result = self.wrapped_createUsdMatX(origin, UUID, texData, update)
-
-		return result
-
-
-	#	Creates MaterialX tool
-	@err_catcher(name=__name__)
-	def wrapped_createUsdMatX(self, origin: Any, UUID: Any, matXData: int, update: bool) -> dict[str, Any]:
-		'''Create or configure and color a MaterialX tool.
-
-		Args:
-			origin: Material import state.
-			UUID: Material state UID.
-			matXData: MaterialX tool configuration.
-			update (bool): Update an existing tool.
-
-		Returns:
-			dict: Import result and whether the import proceeded.
-		'''
-		comp = self.getCurrentComp()
-		result = False
-
-		if not update:
-			try:
-				#	Add uMaterialX tool
-				uMaterialX = Fus.addTool(comp, "uMaterialX", matXData)
-			
-				if uMaterialX:
-					result = True
-					logger.debug(f"Created MaterialX ({matXData['shaderName']})")
-			except:
-				logger.warning("ERROR:  Failed to create MaterialX material")
-
-		else:
-			try:
-				tool = Fus.getToolByUID(comp, UUID)
-				uMaterialX = Fus.configureTool(tool, matXData)
-
-				if uMaterialX:
-					result = True
-					logger.debug(f"Updated MaterialX ({matXData['shaderName']})")
-			except:
-				logger.warning("ERROR: Failed to update MaterialX material")
-
-		#	Color Tools if Color Selected
-		if matXData['toolColor'] != "Clear Color":
-			#   Get rgb color from dict
-			colorRGB = self.fusionToolsColorsDict[matXData['toolColor']]
-            #   Color tool
-			self.colorTools([uMaterialX], colorRGB)
-
-		return {"result": result, "doImport": result}
-
-
-	#	Imports .fbx or .abc object into Comp
-	@err_catcher(name=__name__)
-	def import3dObject(self, origin: Any, UUID: Any, toolData: Any, update: bool=False) -> Any:
-		'''Import or update a 3D object in a locked undo group.
-
-		Args:
-			origin: Object import state.
-			UUID: State tool UID.
-			toolData: Object Loader configuration.
-			update (bool): Update an existing tool.
-
-		Returns:
-			The object import result.
-		'''
-		comp = self.getCurrentComp()
-		flow:FlowView_ = comp.CurrentFrame.FlowView
-
-		if self.sm_checkCorrectComp(comp):
-			with Helper.LOCK_UNDO_BLOCK(comp, "Import 3D Object"):
-				flow.InsertBookmark("3dObject_Import")
-				result = self.wrapped_import3dObject(origin, UUID, toolData, comp=comp, update=update)
-		else:
-			logger.warning("ERROR: Unable to import 3d object")
-			return {"result": False, "doImport": False}
-
-		return result
-
-
-	@err_catcher(name=__name__)
-	def wrapped_import3dObject(self, origin: Any, UUID: Any, toolData: Any, comp: Any, update: bool=False) -> Any:
-		'''Create or configure an FBX or Alembic object Loader.
-
-		Args:
-			origin: Object import state.
-			UUID: State tool UID.
-			toolData: Object Loader configuration.
-			comp: Fusion composition.
-			update (bool): Update an existing tool.
-
-		Returns:
-			Import result data, or False for an unsupported format.
-		'''
-		importRes = False
-
-		format = toolData["format"]
-
-		#	Add new 3d Loader if not update or Tool is not in the Comp
-		if not update or not Fus.toolExists(comp, UUID):
-			try:
-				#	Add tooltype based on format
-				if format == ".fbx":
-					toolType = "SurfaceFBXMesh"
-				elif format == ".abc":
-					toolType = "SurfaceAlembicMesh"
-				else:
-					logger.warning(f"ERROR:  Format not supported: {format}")
-					self.core.popup(f"ERROR:  Format not supported: {format}")
-					return False
-
-				#	Add 3d Tool
-				ldr3d = Fus.addTool(comp, toolType, toolData)
-
-				logger.debug(f"Imported 3d object: {toolData['product']}")
-
-			except Exception as e:
-				logger.warning(f"ERROR: Unable to import 3d object:\n{e}")
-				return {"result": False, "doImport": False}
-			
-			if ldr3d:
-				importRes = True
-
-				#	Color Tools if Color Selected
-				if toolData['toolColor'] != "Clear Color":
-					#   Get rgb color from dict
-					colorRGB = self.fusionToolsColorsDict[toolData['toolColor']]
-					#   Color tool
-					self.colorTools([ldr3d], colorRGB)
-		
-		#	Update 3d Loader
-		else:
-			try:
-				#	Get tool
-				tool = Fus.getToolByUID(comp, UUID)
-				#	 Update tool data
-				ldr3d = Fus.configureTool(tool, toolData)
-
-				logger.debug(f"Updated Loader3d: {toolData['toolName']}")
-				importRes = True
-
-			except Exception as e:
-				logger.warning(f"ERROR: Failed to update Loader3d:\n{e}")
-
-			if ldr3d:
-				importRes = True
-
-		return {"result": importRes, "doImport": importRes}
-
-
-	#	Creates simple 3d scene - adds merge3d and render3d
-	@err_catcher(name=__name__)
-	def create3dScene(self, origin: Any, UUID: Any):
-		'''Create a basic 3D scene in a locked undo group.
-
-		Args:
-			origin: Object import state.
-			UUID: UID of the imported 3D tool.
-		'''
-		comp = self.getCurrentComp()
-		if self.sm_checkCorrectComp(comp):
-			with Helper.LOCK_UNDO_BLOCK(comp, "Create 3D Scene"):
-				self.wrapped_create3dScene(origin, UUID)
-		else:
-			logger.warning("ERROR: Unable to create 3d scene")
-
-	
-	#	Creates simple 3d scene - adds merge3d and render3d
-	@err_catcher(name=__name__)
-	def wrapped_create3dScene(self, origin: Any, UUID: Any):		
-		'''Create a basic 3D scene for an imported tool.
-
-		Args:
-			origin: Object import state.
-			UUID: UID of the imported 3D tool.
-		'''
-		try:
-			Fus3d.create3dScene(self, origin, UUID)
-			logger.debug(f"Created 3d Scene for {UUID}")
-
-		except Exception as e:
-			logger.warning(f"ERROR: Unable to create 3d scene:\n{e}")
-		
-
-	#	Uses Fusion UI Menu to import FBX or ABC scene
-	@err_catcher(name=__name__)
-	def importLegacy3D(self, origin:Legacy3D_ImportClass, UUID: Any, nodeData: Any, update: bool=False) -> Any:
-		'''Import a legacy 3D scene in a locked undo group.
-
-		Args:
-			origin: Legacy 3D import state.
-			UUID: State UID.
-			nodeData: Scene import configuration.
-			update (bool): Update argument supplied by the state.
-
-		Returns:
-			The legacy import result.
-		'''
-		comp:Composition_ = self.getCurrentComp()
-		flow:FlowView_ = comp.CurrentFrame.FlowView
-
-		# Check that we are not importing in a comp different than the one we started the stateManager from
-		if self.sm_checkCorrectComp(comp):
-			with Helper.LOCK_UNDO_BLOCK(comp, "Import Legacy3D"):
-				flow.InsertBookmark("3dImportBM") # Save where the view is at the time of import.
-				result:dict[str, bool] = self.wrapped_importLegacy3D(origin, UUID, nodeData, update)
-		else:
-			logger.warning("ERROR: Unable to import 3D Scene")
-			return {"result": False, "doImport": False}
-
-		return result
-
-
-	@err_catcher(name=__name__)
-	def wrapped_importLegacy3D(self, origin:Legacy3D_ImportClass, UUID: Any, nodeData: Any, update: bool=False, doImport: bool=True) -> dict[str, Any]:
-		'''Import a legacy scene and register its associated Fusion tools.
-
-		Args:
-			origin: Legacy 3D import state.
-			UUID: State UID.
-			nodeData: Scene import configuration.
-			update (bool): Update argument supplied by the state.
-			doImport (bool): Import flag returned to the state.
-
-		Returns:
-			dict: Import result and whether the import proceeded.
-		'''
-		comp:Composition_ = self.getCurrentComp()
-		flow:FlowView_ = comp.CurrentFrame.FlowView
-
-		#	Add new 3D Scene
-		try:
-			#	Import file
-			fileName:tuple[str, str] = os.path.splitext(os.path.basename(nodeData["Filepath"]))
-			origin.setName = ""
-			result:bool = False
-			
-			# check if there is an active tool or selection.
-			# if not, get the last clicked pos.
-			atx, aty = Fus.getRefPosition(comp, flow)
-
-			#	Get Extension
-			format:str = fileName[1].lower()
-			nodeData["format"] = format
-			if not os.path.exists(nodeData["Filepath"]):
-				QMessageBox.warning(
-					origin.core.messageParent, "Warning", "File %s does not exists" % nodeData["Filepath"]
-				)
-				return {"result": False, "doImport": False}
-			else:
-				pass
-			
-			#	Get Extension
-			ext = fileName[1].lower()
-			#	Check if Image Format is supported
-			if ext not in self.legacyImportHandlers:
-				self.core.popup(f"Import format '{ext}' is not supported")
-				logger.warning(f"Import format '{ext}' is not supported")
-				return {"result": False, "doImport": doImport}
-
-			else:
-				# Do the importing
-				result = self.legacyImportHandlers[ext]["importFunction"](nodeData["Filepath"], origin)
-
-			# After import update the stateManager interface
-			if result:
-				initcoords:tuple = (atx, aty)
-				tools = Fus3d.createLegacy3DScene(origin, comp, flow, fileName, nodeData, UUID, initcoords)
-
-				#	Color Tools if Color Selected
-				if nodeData['toolColor'] != "Clear Color":
-					#   Get rgb color from dict
-					colorRGB = self.fusionToolsColorsDict[nodeData['toolColor']]
-					#   Color tool
-					self.colorTools(tools, colorRGB)
-
-				logger.debug(f"Imported Legacy3D Scene: {nodeData['product']}")
-
-			return {"result": result, "doImport": doImport}
-		
-		except Exception as e:
-			logger.warning(f"ERROR: Unable to import Legacy3D Scene:\n{e}")
-			return {"result": False, "doImport": False}
-
-
-	@err_catcher(name=__name__)
-	def importLegacyAbc(self, Filepath: str, origin: Any) -> Any:
-		'''Import a legacy Alembic scene through Fusion's importer.
-
-		Args:
-			Filepath (str): Alembic file path.
-			origin: Legacy import state.
-
-		Returns:
-			The importer result.
-		'''
-		result = Fus3d.importLegacyAbc(Filepath, self.fusion, origin)
-		return result
-
-
-	@err_catcher(name=__name__)
-	def importLegacyFbx(self, Filepath: str, origin: Any) -> Any:
-		'''Import a legacy FBX scene through Fusion's importer.
-
-		Args:
-			Filepath (str): FBX file path.
-			origin: Legacy import state.
-
-		Returns:
-			The importer result.
-		'''
-		result = Fus3d.importLegacyFbx(Filepath, self.fusion, origin)
-		return result
-
-
-
-	################################################
-	#                                              #
-	#                    RENDER                    #
-	#                                              #
-	################################################
-
-	@err_catcher(name=__name__)
-	def sm_render_startup(self, origin: Any):
-		'''Accept the render startup callback; no setup is implemented.
-
-		Args:
-			origin: Render state.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_render_getRenderLayer(self, origin: Any) -> Any:
-		'''Return the available render layers for a state.
-
-		Args:
-			origin: Render state.
-
-		Returns:
-			list: Currently empty render layer list.
-		'''
-		rlayerNames = []
-		return rlayerNames
-	
-
-	@err_catcher(name=__name__)
-	def sm_render_refreshPasses(self, origin: Any):
-		'''Accept the refresh-passes callback; no action is implemented.
-
-		Args:
-			origin: Render state.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_render_openPasses(self, origin: Any, item: Any=None):
-		'''Accept the open-passes callback; no action is implemented.
-
-		Args:
-			origin: Render state.
-			item: Optional selected pass item.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def removeAOV(self, aovName: str):
-		'''Accept an AOV removal request; removal is not implemented.
-
-		Args:
-			aovName (str): AOV name.
-		'''
-		pass
-	
-	@err_catcher(name=__name__)
-	def sm_render_preSubmit(self, origin: Any, rSettings: dict[str, Any]):
-		'''Accept the pre-submit callback; no action is implemented.
-
-		Args:
-			origin: Render state.
-			rSettings (dict): Render settings.
-		'''
-		pass
-
-
-	###############################
-	#	REPLACE PATHS FOR SUBMIT  #
-	###############################
-	# @err_catcher(name=__name__)
-	# def getReplacedPaths(self, comp, filepath):
-	# 	pathmaps = comp.GetCompPathMap(False, False)
-	# 	pathexists = False
-	# 	isnetworkpath = False
-	# 	for k in pathmaps.keys():
-	# 		if k in filepath:
-	# 			index = filepath.find(k)
-
-	# 			if index != -1:  # Check if substring exists
-	# 				# Replace "brown" with "red"
-	# 				new_path = filepath[:index] + pathmaps[k] + "/" + filepath[index + len(k):]
-	# 				formatted_path = os.path.normpath(new_path)
-	# 				# Check if the formatted path exists
-	# 				if os.path.exists(formatted_path):
-	# 					pathexists = True
-	# 				# Check if path is local
-	# 				drive_letter, _  = os.path.splitdrive(formatted_path)
-	# 				drive_type = ctypes.windll.kernel32.GetDriveTypeW(drive_letter)
-	# 				isnetworkpath = drive_type == 4 or formatted_path.startswith("\\\\")
-
-	# 				return {"path":formatted_path, "valid":pathexists, "net":isnetworkpath}
-		
-	# 	return {"path":None, "valid":pathexists, "net":isnetworkpath}
-	
-
-	# @err_catcher(name=__name__)
-	# def replacePathMapsLUTFiles(self, comp):
-	# 	oldcopy = pyperclip.paste()
-	# 	# Input text		
-	# 	all_OCIO_FT = comp.GetToolList(False, "OCIOFileTransform").values()
-	# 	all_FileLUT = comp.GetToolList(False, "FileLUT").values()
-	# 	luttools = list(all_OCIO_FT) + list(all_FileLUT)
-
-	# 	for tool in luttools:
-	# 		comp.Copy(tool)
-	# 		text = pyperclip.paste()
-	# 		# Define regular expression pattern to match the desired substring
-	# 		pattern = r'LUTFile = Input { Value = "(.*?)"'
-
-	# 		# Search for the pattern in the text
-	# 		match = re.search(pattern, text)
-
-	# 		# If a match is found, extract the substring after "Value ="
-	# 		if match:
-	# 			filepath = match.group(1)
-	# 			pathinfo = self.getReplacedPaths(comp, filepath)
-	# 			newpath = pathinfo["path"]
-	# 			if newpath:
-	# 				tool.LUTFile = newpath
-	# 		else:
-	# 			print("Pattern not found in the text.")
-	# 	pyperclip.copy(oldcopy)
-
-
-	# @err_catcher(name=__name__)
-	# def replacePathMapsOCIOCS(self, comp):
-	# 	oldcopy = pyperclip.paste()
-	# 	# Input text
-	# 	all_OCIO_CS = comp.GetToolList(False, "OCIOColorSpace").values()
-
-	# 	for tool in all_OCIO_CS:
-	# 		comp.Copy(tool)
-	# 		text = pyperclip.paste()
-	# 		# Define regular expression pattern to match the desired substring
-	# 		pattern = r'OCIOConfig\s*=\s*Input\s*{\s*Value\s*=\s*"([^"]+)"'
-
-	# 		# Search for the pattern in the text
-	# 		match = re.search(pattern, text)
-
-	# 		# If a match is found, extract the substring after "Value ="
-	# 		if match:
-	# 			filepath = match.group(1)
-	# 			pathinfo = self.getReplacedPaths(comp, filepath)
-	# 			newpath = pathinfo["path"]
-	# 			if newpath:
-	# 				tool.OCIOConfig = newpath
-	# 		else:
-	# 			print("Pattern not found in the text.")
-	# 	pyperclip.copy(oldcopy)
-	
-
-	# def replacePathMapsFBX(self, comp):
-	# 	oldcopy = pyperclip.paste()
-	# 	# Input text
-	# 	all_fbx  = comp.GetToolList(False, "SurfaceFBXMesh").values()
-
-	# 	for tool in all_fbx:
-	# 		comp.Copy(tool)
-	# 		text = pyperclip.paste()
-	# 		# Define regular expression pattern to match the desired substring
-	# 		pattern = r'ImportFile = Input { Value = "(.*?)", },'
-
-	# 		# Search for the pattern in the text
-	# 		match = re.search(pattern, text)
-
-	# 		# If a match is found, extract the substring after "Value ="
-	# 		if match:
-	# 			filepath = match.group(1)
-	# 			pathinfo = self.getReplacedPaths(comp, filepath)
-	# 			newpath = pathinfo["path"]
-	# 			tool.ImportFile = newpath
-	# 		else:
-	# 			print("Pattern not found in the text.")
-	# 	pyperclip.copy(oldcopy)
-
-
-	# def replacePathMapsABC(self, comp):
-	# 	pathdata = []
-	# 	oldcopy = pyperclip.paste()
-	# 	# Input text
-	# 	all_alembic  = comp.GetToolList(False, "SurfaceAlembicMesh").values()
-
-	# 	for tool in all_alembic:
-	# 		comp.Copy(tool)
-	# 		text = pyperclip.paste()
-	# 		# Define regular expression pattern to match the desired substring
-	# 		pattern = r'Filename = Input { Value = "(.*?)", },'
-
-	# 		# Search for the pattern in the text
-	# 		match = re.search(pattern, text)
-
-	# 		# If a match is found, extract the substring after "Value ="
-	# 		if match:
-	# 			filepath = match.group(1)
-	# 			pathinfo = self.getReplacedPaths(comp, filepath)
-	# 			newpath = pathinfo["path"]
-	# 			if newpath:
-	# 				tool.Filename = newpath
-	# 				pathdata.append({"node": tool.Name, "path":pathinfo["path"], "valid":pathinfo["valid"], "net":pathinfo["net"]})
-			
-	# 	pyperclip.copy(oldcopy)
-	# 	return pathdata
-	
-
-	# @err_catcher(name=__name__)
-	# def replacePathMapsbyPattern(self, comp, tool_list, regexpattern, pathInput):
-	# 	pathdata = []
-	# 	oldcopy = pyperclip.paste()
-
-	# 	for tool in tool_list:
-	# 		comp.Copy(tool)
-	# 		text = pyperclip.paste()
-	# 		# Define regular expression pattern to match the desired substring
-	# 		pattern = regexpattern
-	# 		# Search for the pattern in the text
-	# 		match = re.search(pattern, text)
-
-	# 		# If a match is found, extract the substring after "Value ="
-	# 		if match:
-	# 			filepath = match.group(1)
-	# 			pathinfo = self.getReplacedPaths(comp, filepath)
-	# 			newpath = pathinfo["path"]
-	# 			if newpath:
-	# 				setattr(tool, pathInput, newpath)
-	# 				pathdata.append({"node": tool.Name, "path":pathinfo["path"], "valid":pathinfo["valid"], "net":pathinfo["net"]})
-			
-	# 	pyperclip.copy(oldcopy)
-	# 	return pathdata
-	
-
-	# @err_catcher(name=__name__)
-	# def replacePathMapsIOtools(self, comp):
-	# 	pathdata = []
-	# 	all_loader = comp.GetToolList(False, "Loader").values()
-	# 	all_saver  = comp.GetToolList(False, "Saver").values()
-	# 	iotools = list(all_loader) + list(all_saver)
-	# 	for tool in iotools:
-	# 		filepath = tool.GetAttrs("TOOLST_Clip_Name")[1]
-	# 		pathinfo = self.getReplacedPaths(comp, filepath)
-	# 		newpath = pathinfo["path"]
-	# 		if newpath:
-	# 			tool.Clip = newpath			
-	# 			pathdata.append({"node": tool.Name, "path":pathinfo["path"], "valid":pathinfo["valid"], "net":pathinfo["net"]})
-
-	# 	return pathdata
-
-
-	###############################
-	#		 RENDERING  		  #
-	###############################
-
-	# @err_catcher(name=__name__)
-	# def sm_render_CheckSubmittedPaths(self):
-	# 	comp = self.getCurrentComp()
-	# 	allpathdata = []
-
-	# 	# get Paths
-	# 	allpathdata += self.replacePathMapsIOtools(comp)
-	# 	# self.replacePathMapsABC(comp)
-	# 	# self.replacePathMapsFBX(comp)
-	# 	# self.replacePathMapsOCIOCS(comp)
-	# 	# self.replacePathMapsLUTFiles(comp)
-	# 	all_alembic  = comp.GetToolList(False, "SurfaceAlembicMesh").values()
-	# 	allpathdata += self.replacePathMapsbyPattern(
-	# 		comp, all_alembic, r'Filename = Input { Value = "(.*?)", },', "Filename"
-	# 		)
-		
-	# 	all_fbx  = comp.GetToolList(False, "SurfaceFBXMesh").values()
-	# 	allpathdata += self.replacePathMapsbyPattern(
-	# 		comp, all_fbx, r'ImportFile = Input { Value = "(.*?)", },', "ImportFile"
-	# 		)
-		
-	# 	all_OCIO_CS = comp.GetToolList(False, "OCIOColorSpace").values()
-	# 	allpathdata += self.replacePathMapsbyPattern(
-	# 		comp, all_OCIO_CS, r'OCIOConfig\s*=\s*Input\s*{\s*Value\s*=\s*"([^"]+)"', "OCIOConfig"
-	# 		)
-		
-	# 	all_OCIO_FT = comp.GetToolList(False, "OCIOFileTransform").values()
-	# 	all_FileLUT = comp.GetToolList(False, "FileLUT").values()
-	# 	luttools = list(all_OCIO_FT) + list(all_FileLUT)
-	# 	allpathdata += self.replacePathMapsbyPattern(
-	# 		comp, luttools, r'LUTFile = Input { Value = "(.*?)"', "LUTFile"
-	# 		)
-		
-	# 	for pathdata in allpathdata:
-	# 		if not pathdata["valid"]:
-	# 			print("path: ", pathdata["path"], " in ", pathdata["node"], "does not exists")
-	# 		if not pathdata["net"]:
-	# 			print("path: ", pathdata["path"], " in ", pathdata["node"], "Is not a NET Path")
-	# 		print("path: ", pathdata["path"], " in ", pathdata["node"], "was processed")
-
-
-
-
-
-	#	Gets individual State data from the comp state data based on the UUID
-	@err_catcher(name=__name__)
-	def getMatchingStateDataFromUID(self, toolUID: str) -> Any:
-		'''Find saved state data by Fusion tool UID.
-
-		Args:
-			toolUID (str): UID to find in the saved state list.
-
-		Returns:
-			The matching state data, or None if no match exists.
-		'''
-		comp = self.getCurrentComp()
-		stateDataRaw = json.loads(self.sm_readStates(self))
-
-		# Iterate through the states to find the matching state dictionary
-		stateDetails = None
-		for stateData in stateDataRaw["states"]:
-			if stateData.get("toolUID") == toolUID:
-				stateDetails = stateData
-				logger.debug(f"State data found for: {Fus.getToolNameByUID(comp, toolUID)}")
-				return stateDetails
-
-		logger.warning(f"ERROR: No state details for:  {toolUID}")
-		return None
-
-
-	@err_catcher(name=__name__)
-	def isUsingMasterVersion(self) -> bool:
-		'''Check whether master version updates are enabled.
-
-		Returns:
-			bool: False if master updates are disabled; otherwise True.
-		'''
-		if not self.core.mediaProducts.getUseMaster():
-			return False
-
-		try:
-			masterAction = self.cb_master.currentText()
-			if masterAction == "Don't Update Master":
-				return False
-		except:
-			logger.debug("ERROR: Unable to retrieve Master selection from UI")
-
-		return True
-
-
-	#	Executes local master update if required
-	@err_catcher(name=__name__)
-	def handleMasterVersion(self, outputName: str, masterAction: Optional[str]=None):
-		'''Apply the requested or selected master version action.
-
-		Args:
-			outputName (str): Render output path.
-			masterAction (str): Optional action; defaults to the UI selection.
-		'''
-		if not self.isUsingMasterVersion():
-			return
-
-		if not masterAction:
-			masterAction = self.cb_master.currentText()
-
-		if masterAction in ["Set as master", "Force Set as Master"]:
-			try:
-				self.core.mediaProducts.updateMasterVersion(outputName, mediaType="2drenders")
-				logger.debug(f"Updated Master for: {outputName}")
-			except Exception as e:
-				logger.warning(f"ERROR: Unable to Set as Master:\n{e}")
-
-		elif masterAction in ["Add to master", "Force Add to Master"]:
-			try:
-				self.core.mediaProducts.addToMasterVersion(outputName, mediaType="2drenders")
-				logger.debug(f"Updated Master for: {outputName}")
-			except Exception as e:
-				logger.warning(f"ERROR: Unable to Add to Master:\n{e}")
-
-
-	#	Makes dict for later use in updating Master ver
-	@err_catcher(name=__name__)
-	def saveMasterData(self, rSettings: dict[str, Any], stateData: dict[str, Any], outputPath: str):
-		'''Queue a render state's master update when its selected action requires it.
-
-		Args:
-			rSettings (dict): Render group settings and overrides.
-			stateData (dict): Render state properties.
-			outputPath (str): Render output path.
-		'''
-		if rSettings["masterOvr"]:
-			stateMasterData = [stateData["taskname"], rSettings["handleMaster"], outputPath]
-		else:
-			stateMasterData = [stateData["taskname"], stateData["masterVersion"], outputPath]
-
-		if stateMasterData[1] in ["Set as master", "Add to master", "Force Set as Master", "Force Add to Master"]:
-			self.masterData.append(stateMasterData)
-
-
-	#	Executes update Master for each state in dict
-	@err_catcher(name=__name__)
-	def executeGroupMaster(self) -> bool:
-		'''Apply queued master updates for the render group.
-
-		Returns:
-			bool: True if the updates complete without an exception.
-		'''
-		try:
-			for stateData in self.masterData:
-				self.handleMasterVersion(stateData[2], stateData[1])
-			return True
-		except:
-			return False
-
-
-	#	Submits python job to Farm for Master Update
-	@err_catcher(name=__name__)
-	def submitFarmGroupMaster(self, origin: Any, farmPlugin: Any, result: Any, details: Any) -> bool:
-		'''Submit dependent master update jobs for a farm render group.
-
-		Args:
-			origin: Render group state.
-			farmPlugin: Farm plugin used for submission.
-			result: Render job submission result.
-			details: Submission details supplied by the caller.
-
-		Returns:
-			bool: True if applicable jobs were submitted successfully.
-		'''
-		#	Gets farm job info
-		try:
-			jobId = farmPlugin.getJobIdFromSubmitResult(result)
-		except:
-			logger.warning("ERROR: Unable to Submit Update Master to Farm")
-			return False
-
-		for stateData in self.masterData:
-			updateMaster = False
-			#	Appends job name
-			jobName = stateData[0] + "_updateMaster"
-			jobOutputFile = stateData[2].replace("\\", "/")
-			jobData = origin.stateManager.submittedDlJobData[jobId]
-
-			#	Generates code to be used in python job
-			code = """
-import sys
-
-root = \"%s\"
-sys.path.append(root + "/Scripts")
-
-import PrismCore
-pcore = PrismCore.create(prismArgs=["noUI", "loadProject"])
-path = r\"%s\"
-""" % (self.core.prismRoot, os.path.expandvars(jobOutputFile))
-
-			#	Uses core methods for update mastr
-			if stateData[1] in ["Set as master", "Force Set as Master"]:
-				updateMaster = True
-				code += "pcore.mediaProducts.updateMasterVersion(path, mediaType='2drenders')"
-
-			#	Uses core methods for update mastr
-			elif stateData[1] in ["Add to master", "Force Add to Master"]:
-				updateMaster = True
-				code += "pcore.mediaProducts.addToMasterVersion(path, mediaType='2drenders')"
-
-			if jobId:
-				masterDep = [jobId]
-			else:
-				masterDep = None
-
-			prio = os.getenv("PRISM_DEADLINE_MASTER_UPDATE_PRIO")
-			if prio:
-				prio = int(prio)
-			else:
-				prio = 80
-
-			#	Submits python job is applicable
-			if updateMaster:
-				try:
-					farmPlugin.submitPythonJob(
-						code=code,
-						jobName=jobName,
-						jobPrio=prio,
-						jobPool=jobData["jobInfos"]["Pool"],
-						jobSndPool=jobData["jobInfos"]["SecondaryPool"],
-						jobGroup=jobData["jobInfos"]["Group"],
-						jobTimeOut=jobData["jobInfos"]["TaskTimeoutMinutes"],
-						jobMachineLimit=jobData["jobInfos"]["MachineLimit"],
-						jobComment="Prism-Update_Master",
-						jobBatchName=jobData["jobInfos"].get("BatchName"),
-						frames="1",
-						suspended=jobData["jobInfos"].get("InitialStatus") == "Suspended",
-						jobDependencies=masterDep,
-						state=origin,
-						)
-					
-					logger.debug(f"Created Farm Master Update job for: {jobName}")
-					
-				except Exception as e:
-					logger.warning(f"ERROR: Unable to Submit Update Master to Farm:\n{e}")
-					return False
-				
-		return True
-	
-
-	#	Makes dict for later use in updating Master ver
-	@err_catcher(name=__name__)
-	def saveVersionList(self, outputPath: str, stateData: dict[str, Any]):
-		'''Queue output path and state data for version information creation.
-
-		Args:
-			outputPath (str): Output directory.
-			stateData (dict): Data to save for the output.
-		'''
-		sData = outputPath, stateData
-		self.versionData.append(sData)
-
-
-	#	Executes versioninfo creation for each state in dict
-	@err_catcher(name=__name__)
-	def executeGroupVersioninfo(self, rSettings: dict[str, Any]) -> bool:
-		'''Save version information for queued group render outputs.
-
-		Args:
-			rSettings (dict): Render group settings and overrides.
-
-		Returns:
-			bool: False if a version information file cannot be saved.
-		'''
-		for state in self.versionData:
-			try:
-				filepath = state[0]
-				stateData = state[1].copy()
-
-				#	Overrides messages
-				renderOverrides = []
-				if rSettings.get("renderAsPrevVer"):
-					renderOverrides.append("Render as Prevous Version Enabled")
-				if rSettings.get("frameOvr"):
-					frameStr = f"{rSettings['frame_start']} - {rSettings['frame_end']}"
-					renderOverrides.append(f"Frame Range Override: {frameStr}")
-				if rSettings.get("masterOvr"):
-					renderOverrides.append(f"Update Master Override: {rSettings['handleMaster']}")
-				if rSettings.get("scalingOvr"):
-					renderOverrides.append(f"Scaling Override: {rSettings['render_Scale']}")
-				if rSettings.get("hiQualOvr"):
-					renderOverrides.append(f"Quality Override: {rSettings['render_HQ']}")
-				if rSettings.get("blurOvr"):
-					renderOverrides.append(f"Motion Blur Override: {rSettings['render_Blur']}")
-
-				#	Add Group Override Messages to Version Info Data
-				if len(renderOverrides) > 0:
-					stateData["Render Group Overrides"] = renderOverrides
-
-				#	Create Version Info
-				self.core.saveVersionInfo(filepath, details=stateData)
-				logger.debug(f"Created VersionInfo for: {filepath}")
-
-			except:
-				logger.warning(f"ERROR: Unable to generate VersionInfo file for: {filepath}")
-				return False
-			
-		return True
-
-
-	#	Saves original comp settings
-	@err_catcher(name=__name__)
-	def saveOrigCompSettings(self, comp: Any) -> Any:
-		'''Capture composition settings that may be changed for rendering.
-
-		Args:
-			comp: Fusion composition.
-
-		Returns:
-			The saved settings dictionary, or None on failure.
-		'''
-		try:
-			cData = {}
-			cData["orig_frameRange"] = self.getFrameRange(self)
-			cData["orig_currentFrame"] = comp.CurrentTime
-			cData["orig_rezX"], cData["orig_rezY"] = self.getResolution()
-			cData["orig_HQ"] = comp.GetAttrs()["COMPB_HiQ"]
-			cData["orig_MB"] = comp.GetAttrs()["COMPB_MotionBlur"]
-			cData["orig_Proxy"] = comp.GetAttrs()["COMPB_Proxy"]
-
-			return cData
-		
-		except Exception as e:
-			logger.warning(f"ERROR: Unable to save original Comp settings:\n{e}")
-			return None
-	
-
-	#	Resets original comp settings
-	@err_catcher(name=__name__)
-	def loadOrigCompSettings(self, comp: Any, cData: Any):
-		'''Restore composition settings captured before rendering.
-
-		Args:
-			comp: Fusion composition.
-			cData: Saved composition settings.
-		'''
-		try:
-			origFrameStart, origFrameEnd = cData["orig_frameRange"]
-			self.setFrameRange(self, origFrameStart, origFrameEnd)
-			comp.CurrentTime = cData["orig_currentFrame"]
-			self.setResolution(cData["orig_rezX"], cData["orig_rezY"])
-			comp.SetAttrs({"COMPB_HiQ": cData["orig_HQ"]})
-			comp.SetAttrs({"COMPB_MotionBlur": cData["orig_MB"]})
-			comp.SetAttrs({"COMPB_Proxy": cData["orig_Proxy"]})
-		
-		except Exception as e:
-			logger.warning(f"ERROR: Unable to set original settings to Comp:\n{e}")
-
-
-	#	Changes comp settings based on RenderGroup overrides if applicable
-	@err_catcher(name=__name__)
-	def setCompOverrides(self, comp: Any, rSettings: dict[str, Any]):
-		'''Apply frame range and resolution overrides to the composition.
-
-		Args:
-			comp: Fusion composition supplied by the caller.
-			rSettings (dict): Render group settings and overrides.
-		'''
-		if "frameOvr" in rSettings and rSettings["frameOvr"]:
-			self.setFrameRange(self, rSettings["frame_start"], rSettings["frame_end"])
-
-		#	Temp adjust comp rez if scale override is above 100%
-		scaleOvrType, scaleOvrCode = self.getScaleOverride(rSettings)
-		if scaleOvrType == "scale":
-			orig_rezX, orig_rezY = self.getResolution()
-			renderRezX = orig_rezX * scaleOvrCode
-			renderRezY = orig_rezY * scaleOvrCode
-			self.setResolution(renderRezX, renderRezY)
-
-
-	#	Adds a Scale tool if the Scale override is used by the RenderGroup
-	@err_catcher(name=__name__)
-	def addScaletool(self, comp: Any, sv: Any, scaleOvrCode: Any):
-		'''Insert a temporary Scale tool before a Saver.
-
-		Args:
-			comp: Fusion composition.
-			sv: Saver receiving the scaled input.
-			scaleOvrCode: Scale factor.
-		'''
-		try:
-			if sv:
-				#	Add a Scale tool
-				scaleTool = Fus.addTool(comp, "Scale", autoConnect=0)
-				#	Add tool to temp list for later deletion
-				self.tempScaleTools.append(scaleTool)
-				#	Set Scale Sizing
-				scaleTool.SetInput("XSize", scaleOvrCode)
-
-				# Rewire the connections
-				prev_input = Fus.getToolBefore(sv)
-				if prev_input:
-					Fus.connectTools(prev_input, scaleTool)
-					Fus.connectTools(scaleTool, sv)
-				else:
-					logger.debug(f"No input found connected to {sv.Name}.")
-		
-		except Exception as e:
-			logger.warning(f"ERROR: Could not add Scale tool: {e}")
-
-
-	#	Deletes the temp Scale tools
-	@err_catcher(name=__name__)
-	def deleteTempScaleTools(self):
-		'''Delete the temporary Scale tools created for rendering.'''
-		for tool in self.tempScaleTools:
-			try:
-				tool.Delete()
-			except:
-				logger.warning(f"ERROR: Unable to delete temporary Scale tool {tool}")
-
-
-	#	Configures all the settings and paths for each state of the RenderGroup
-	@err_catcher(name=__name__)
-	def configureRenderComp(self, origin: Any, comp: Any, rSettings: dict[str, Any]):
-		'''Prepare group Savers, composition overrides, and output metadata.
-
-		Args:
-			origin: Render group state.
-			comp: Fusion composition to configure.
-			rSettings (dict): Group render settings.
-		'''
-		self.origSaverList = {}
-		self.masterData = []
-		self.versionData = []
-		self.tempScaleTools = []
-
-		context = rSettings["context"]
-		
-		#	Capture orignal Comp settings for restore after render
-		self.origCompSettings = self.saveOrigCompSettings(comp)
-
-		#	Get ImageRender states to be rendered with the group
-		renderStates = rSettings["groupRenderStates"]
-
-		#   Save pass-through state of all savers
-		self.origSaverList = self.origSaverStates("save", comp, self.origSaverList)
-
-		#	Configure Comp with overrides from RenderGroup
-		self.setCompOverrides(comp, rSettings)
-
-		for toolUID in renderStates:
-			#	Get State data from Comp
-			stateData = self.getMatchingStateDataFromUID(toolUID)
-			toolName = Fus.getToolNameByUID(comp, toolUID)
-
-			#	Exits if unable to get state data
-			if not stateData:
-				logger.warning(f"ERROR: Unable to configure RenderComp for {toolName}")
-
-			sv = Fus.getToolByUID(comp, toolUID)
-			Fus.setPassThrough(comp, toolUID=toolUID, passThrough=False)
-
-			#	Add Scale tool if scale override is above 100%
-			scaleOvrType, scaleOvrCode = self.getScaleOverride(rSettings)
-			if scaleOvrType == "scale":
-				self.addScaletool(comp, sv, scaleOvrCode)
-
-			#	Set frame padding format for Fusion
-			extension = stateData["outputFormat"]
-			#	Gets list of ext types that are still image formats
-			imageExts = [formatDict["extension"] for formatDict in self.outputFormats if formatDict["type"] == "image"]
-			if extension in imageExts:
-				#	Adds project padding to the name if it is a image sequence
-				framePadding = "0" * self.core.framePadding
-			else:
-				#	Adds empty string if a movie format
-				framePadding = ""
-
-			context["frame"] = framePadding
-
-			#	If Render as Previous Version enabled
-			if rSettings["renderAsPrevVer"]:
-				try:
-					#	Get project basepath from core
-					basePath = self.core.paths.getRenderProductBasePaths()[stateData["curoutputpath"]]
-
-					#	 Add info to context
-					stateData["mediaType"] = "2drenders"
-					stateData["project_path"] = basePath
-					stateData["identifier"] = stateData["taskname"]
-					context["mediaType"] = "2drenders"
-					#	Get highest existing render version to use for render
-					self.useVersion = self.core.mediaProducts.getHighestMediaVersion(context, getExisting=True)
-				except:
-					self.useVersion = None
-
-			#	If Render as Previous Version not enabled
-			else:
-				self.useVersion = None
-
-			#	 Handle Location override
-			if rSettings["locationOvr"]:
-				renderLoc = rSettings["render_Loc"]
-			else:
-				renderLoc = stateData["curoutputpath"]
-
-			try:
-				#	Get new render path from Core for each Saver
-				outputPathData = self.core.mediaProducts.generateMediaProductPath(
-					entity=context,
-					task=stateData["taskname"],
-					extension=stateData["outputFormat"],
-					framePadding=framePadding,
-					comment=origin.stateManager.publishComment,
-					version=self.useVersion if self.useVersion != "next" else None,
-					location=renderLoc,
-					singleFrame=False,
-					returnDetails=True,
-					mediaType="2drenders"
-					)
-				
-			except Exception as e:
-				logger.warning(f"ERROR: Unable to get output filepath:\n{e}")
-				return
-
-			#	Get version filepath for Saver
-			self.outputPath = outputPathData["path"]
-
-			#	Configure Saver with new filepath						#	TODO
-			toolData = {"toolName": toolName,
-						"filepath": self.outputPath,
-			   			"format": extension,
-						"fuseFormat": self.getFuseFormat(extension)}
-
-			self.configureRenderNode(toolUID, toolData)
-
-			stateData["comment"] = self.MP_stateManager.publishComment
-			renderDir = os.path.dirname(self.outputPath)
-			self.saveVersionList(renderDir, outputPathData)
-
-			#	Setup master version execution
-			self.saveMasterData(rSettings, stateData, self.outputPath)
-
-		logger.debug(f"Configured Render settings for comp: {comp.GetAttrs()['COMPS_Name']}")
-
-
-	@err_catcher(name=__name__)
-	def getHiQualOverride(self, rSettings: dict[str, Any]) -> Any:
-		'''Resolve the high-quality render override.
-
-		Args:
-			rSettings (dict): Render group settings.
-
-		Returns:
-			bool or None: Forced quality setting, or None without an override.
-		'''
-		if "hiQualOvr" in rSettings and rSettings["hiQualOvr"]:
-			tempHQ = rSettings["render_HQ"]
-			if tempHQ == "Force HiQ":
-				hiQCmd = True
-			if tempHQ == "Force LowQ":
-				hiQCmd = False
-		else:
-			hiQCmd = None
-
-		return hiQCmd
-	
-	
-	@err_catcher(name=__name__)
-	def getBlurOverride(self, rSettings: dict[str, Any]) -> Any:
-		'''Resolve the motion blur render override.
-
-		Args:
-			rSettings (dict): Render group settings.
-
-		Returns:
-			bool or None: Forced motion blur setting, or None without an override.
-		'''
-		if "blurOvr" in rSettings and rSettings["blurOvr"]:
-			tempBlur = rSettings["render_Blur"]
-			if tempBlur == "Force Use MB":
-				blurCmd = True
-			if tempBlur == "Force No MB":
-				blurCmd = False
-		else:
-			blurCmd = None
-
-		return blurCmd
-	
-	
-	#	Returns scale type and scale code if scale override
-	@err_catcher(name=__name__)
-	def getScaleOverride(self, rSettings: dict[str, Any]) -> tuple[Any, ...]:
-		'''Resolve the render scaling override to a type and value.
-
-		Args:
-			rSettings (dict): Render group settings.
-
-		Returns:
-			tuple: Proxy or scale type and value, or two None values.
-		'''
-		if not rSettings["scalingOvr"]:
-			return None, None
-		
-		if rSettings["render_Scale"] in ["Force Proxies Off",
-									   		"1/2 (proxy)",
-											"1/3 (proxy)",
-											"1/4 (proxy)"
-											]:
-	
-			match rSettings["render_Scale"]:
-				case "Force Proxies Off":
-					scaleCmd = 1
-				case "1/2 (proxy)":
-					scaleCmd = 2
-				case "1/3 (proxy)":
-					scaleCmd = 3
-				case "1/4 (proxy)":
-					scaleCmd = 4
-
-			return "proxy", scaleCmd
-		
-		elif rSettings["render_Scale"] in ["125 (scale)",
-									 		"150 (scale)",
-											"200 (scale)"
-											]:
-			
-			match rSettings["render_Scale"]:
-				case "125 (scale)":
-					scale = 1.25
-				case "150 (scale)":
-					scale = 1.5
-				case "200 (scale)":
-					scale = 2
-
-			return "scale", scale
-		
-		else:
-			return None, None
-		
-
-	#	Generates render args dict from overrides
-	@err_catcher(name=__name__)
-	def makeRenderCmd(self, comp: Any, rSettings: dict[str, Any], group: bool=False) -> Any:
-		'''Build Fusion render arguments from the frame range and overrides.
-
-		Args:
-			comp: Fusion composition.
-			rSettings (dict): Render settings.
-			group (bool): Generate arguments for a group render.
-
-		Returns:
-			The render arguments dictionary, or an empty string on failure.
-		'''
-		try:
-			#	Gets appropriate framerange render command
-			renderCmd = self.getFrameRangeRenderCmd(comp, rSettings, group)
-
-			#	Uses Fusion proxy command for rez's less than 100%
-			scaleOvrType, scaleOvrCode = self.getScaleOverride(rSettings)
-			if scaleOvrType == "proxy":
-				renderCmd['SizeType'] = scaleOvrCode
-
-			#	Sets global comp HiQual setting
-			hiQualOvr = self.getHiQualOverride(rSettings)
-			if hiQualOvr is not None:
-				renderCmd['HiQ'] = hiQualOvr
-
-			#	Sets global comp MotionBlur setting
-			blurOvr = self.getBlurOverride(rSettings)
-			if blurOvr is not None:
-				renderCmd['MotionBlur'] = blurOvr
-
-			logger.debug(f"Generated Render command: {renderCmd}")
-			return renderCmd
-		
-		except:
-			return ""
-	
-
-	#	Renders individual State Saver locally
-	@err_catcher(name=__name__)
-	def sm_render_startLocalRender(self, origin: Any, outputPathOnly: str, outputName: str, rSettings: dict[str, Any]) -> str:
-		'''Configure a Saver and optionally render it locally.
-
-		Args:
-			origin: Render state.
-			outputPathOnly: Whether to configure the path without rendering.
-			outputName (str): Output file path.
-			rSettings (dict): Render settings.
-
-		Returns:
-			str: Result or error message when the composition is valid.
-		'''
-		logger.debug("Starting local render", output=outputName, output_only=outputPathOnly)
-		comp = self.getCurrentComp()	
-		if self.sm_checkCorrectComp(comp):
-			self.tempScaleTools = []
-			origCompSettings = self.saveOrigCompSettings(comp)
-
-			toolUID = rSettings["toolUID"]
-
-			sv = Fus.getToolByUID(comp, toolUID)
-
-			if sv:
-				toolData = {"filepath": outputName,
-							"version": rSettings["version"],
-			   				"format": rSettings["format"],
-							"fuseFormat": rSettings["fuseFormat"]
-							}
-				
-				self.configureRenderNode(toolUID, toolData)
-				# sv.Clip = outputName
-
-				if not Fus.hasConnectedInput(sv):
-					return "Error (Render Node is not connected)"
-				
-			else:
-				return "Error (Render Node does not exist)"
-			
-			# Are we just setting the path and version into the render nodes or are we executing a local render?
-			if outputPathOnly:
-				return "Result=Success"
-
-			else:				
-				#	Add Scale tool if scale override is above 100%
-				scaleOvrType, scaleOvrCode = self.getScaleOverride(rSettings)
-				if scaleOvrType == "scale":
-					self.addScaletool(comp, sv, scaleOvrCode)
-
-				#	Gets render args from override settings
-				renderCmd = self.makeRenderCmd(comp, rSettings)
-
-				#	Renders with override args (and suppress Fusion Render Finished Popup)
-				comp.Render({**renderCmd, 'RenderFlags': 524288, 'Tool': sv, "Wait": True})
-				
-				#	Remove any temp Scale tools
-				self.deleteTempScaleTools()
-
-				#	Reset Comp settings to Original
-				self.loadOrigCompSettings(comp, origCompSettings)
-
-				if len(os.listdir(os.path.dirname(outputName))) > 0:
-					return "Result=Success"
-				else:
-					return "unknown error (files do not exist)"
-				
-
-	#	Executes a GroupRender on the local machine that allows multiple Savers to render simultaneously	
-	@err_catcher(name=__name__)
-	def sm_render_startLocalGroupRender(self, origin: Any, rSettings: dict[str, Any]) -> Any:
-		'''Render a group locally while the composition is locked.
-
-		Args:
-			origin: Render group state.
-			rSettings (dict): Group render settings.
-
-		Returns:
-			The wrapped group render result.
-		'''
-		comp = self.getCurrentComp()
-		with Helper.LOCK_UNDO_BLOCK(comp):
-			result = self.wrapped_render_startLocalGroupRender(origin, rSettings, comp)
-
-		return result
-
-
-	@err_catcher(name=__name__)
-	def wrapped_render_startLocalGroupRender(self, origin: Any, rSettings: dict[str, Any], comp: Any) -> Any:
-		'''Render group Savers, restore settings, and update output metadata.
-
-		Args:
-			origin: Render group state.
-			rSettings (dict): Group render settings.
-			comp: Fusion composition.
-
-		Returns:
-			A success message, an error tuple, or False for an invalid composition.
-		'''
-		#	Return if the Comps do not match
-		if not self.sm_checkCorrectComp(comp):
-			return False
-
-		try:
-
-			#	Setup comp settings and filepaths for render
-			self.configureRenderComp(origin, comp, rSettings)
-
-			#	Gets render args from override settings
-			renderCmd = self.makeRenderCmd(comp, rSettings, group=True)
-
-			#	Renders with override args (and suppress Fusion Render Finished Popup)
-			comp.Render({**renderCmd, 'RenderFlags': 524288, "Wait": True})
-
-			#	Remove any temp Scale tools
-			self.deleteTempScaleTools()
-
-			#	Reset Comp settings to Original
-			self.loadOrigCompSettings(comp, self.origCompSettings)
-
-			#	Reconfigure pass-through of Savers
-			self.origSaverStates("load", comp, self.origSaverList)
-
-			renderResult = True
-
-		except:
-			renderResult = False
-		finally:
-			pass
-
-		#	Create versionInfo file for each state
-		versionResult = self.executeGroupVersioninfo(rSettings)
-
-		#	Execute master version if applicable
-		masterResult = self.executeGroupMaster()
-
-		#	Returns result string back to Core for UI
-		#	Cannot figure out why there is a 'False' in the return string, but it is needed.
-		if renderResult and versionResult and masterResult:
-			logger.debug("Success: rendered Local GroupRender.")
-			return "Result=Success"
-		else:
-			if not renderResult:
-				logger.warning("Error (Local Group Render failed)")
-				return "Error (Local Group Render failed)", False
-			if not versionResult:
-				logger.warning("Error (Failed to create versionInfo)")
-				return "Error (Failed to create versionInfo)", False
-			if not masterResult:
-				logger.warning("Error (Failed to update Master)")
-				return "Error (Failed to update Master)", False
-
-
-	#######	  TEMPORILIY DISABLED TO USE ORIG FILENAME FOR FARM SUBMISSION   
-	#	Generates a temp file and dir for farm submission
-	# @err_catcher(name=__name__)
-	# def getFarmTempFilepath(self, origFilepath):
-	# 	dirPath, fileName = os.path.split(origFilepath)
-	# 	baseName, ext = os.path.splitext(fileName)
-		
-	# 	# Modify the basename by adding "--TEMP"
-	# 	new_baseName = f"{baseName}--TEMP_FARM_FILE{ext}"
-
-	# 	# Add the "TEMP" child directory to the path
-	# 	new_dirPath = os.path.join(dirPath, "TEMP_FARM")
-	# 	if not os.path.exists(new_dirPath):
-	# 		os.mkdir(new_dirPath)
-
-	# 	# Combine the new directory path with the modified filename
-	# 	new_filePath = os.path.join(new_dirPath, new_baseName)
-
-	# 	return new_filePath, new_dirPath
-	
-
-	#	Generates a temp file and dir for farm submission
-	@err_catcher(name=__name__)
-	def getFarmTempFilepath(self, origFilepath: str) -> tuple[Any, ...]:
-		'''Create the temporary farm directory and return the composition path.
-
-		Args:
-			origFilepath (str): Original composition file path.
-
-		Returns:
-			tuple: Temporary composition path and directory.
-		'''
-		dirPath, fileName = os.path.split(origFilepath)
-
-		#	Add the "TEMP" child directory to the path
-		new_dirPath = os.path.join(dirPath, "TEMP_FARM")
-		if not os.path.exists(new_dirPath):
-			os.mkdir(new_dirPath)
-
-		#	Combine the new directory path with the modified filename
-		new_filePath = os.path.join(new_dirPath, fileName)
-
-		return new_filePath, new_dirPath
-	
-
-	#	Edit various details for farm submission
-	@err_catcher(name=__name__)
-	def setupFarmDetails(self, origin: Any, rSettings: dict[str, Any]) -> Any:
-		'''Build render group metadata for farm submission.
-
-		Args:
-			origin: Render group state.
-			rSettings (dict): Group render settings.
-
-		Returns:
-			dict: Farm submission context and version details.
-		'''
-		context = rSettings["context"]
-		details = context.copy()
-		
-		if "filename" in details:
-			del details["filename"]
-		if "extension" in details:
-			del details["extension"]
-
-		details["version"] = Helper.createUUID(simple=True)
-		details["sourceScene"] = self.tempFilePath
-		details["identifier"] = rSettings["groupName"]
-		details["comment"] = self.MP_stateManager.publishComment
-
-		self.className = "RenderGroup"
-
-		return details
-
-
-	#	Submits the temp comp file to the Farm plugin for rendering
-	@err_catcher(name=__name__)
-	def sm_render_startFarmGroupRender(self, origin: Any, farmPlugin: Any, rSettings: dict[str, Any]) -> Any:
-		'''Submit a render group while the composition is locked.
-
-		Args:
-			origin: Render group state.
-			farmPlugin: Farm plugin used for submission.
-			rSettings (dict): Group render settings.
-
-		Returns:
-			The wrapped submission result.
-		'''
-		logger.debug("Submitting render group to farm")
-		comp = self.getCurrentComp()
-		with Helper.LOCK_UNDO_BLOCK(comp):
-			result = self.wrapped_render_startFarmGroupRender(origin, farmPlugin, rSettings, comp)
-
-		return result
-
-
-	@err_catcher(name=__name__)
-	def wrapped_render_startFarmGroupRender(self, origin: Any, farmPlugin: Any, rSettings: dict[str, Any], comp: Any) -> Any:
-		'''Prepare and submit a group render, then restore composition settings.
-
-		Args:
-			origin: Render group state.
-			farmPlugin: Farm plugin used for submission.
-			rSettings (dict): Group render settings.
-			comp: Fusion composition.
-
-		Returns:
-			A success message, error tuple, or False for an invalid composition.
-		'''
-		#	Makes global for later use in versioninfo creation and master update
-		self.rSettings = rSettings
-
-		#	Return if the Comps do not match
-		if not self.sm_checkCorrectComp(comp):
-			return False
-		
-		try:
-			#	Setup comp settings and filepaths for render
-			self.configureRenderComp(origin, comp, rSettings)
-
-			#	Gets current filename
-			currFile = self.core.getCurrentFileName()
-			#	Gets temp filename
-			self.tempFilePath, tempDir = self.getFarmTempFilepath(currFile)
-			
-			#	Saves to temp comp
-			try:
-				saveTempResult = comp.Save(self.tempFilePath)
-				if saveTempResult:
-					logger.debug(f"Saved temp Comp for Farm submission to:\n{self.tempFilePath}")
-				else:
-					raise Exception
-			except:
-				logger.warning(f"ERROR: Failed to save temp Comp for Farm submission:\n{self.tempFilePath}")
-				return
-
-			farmDetails = self.setupFarmDetails(origin, rSettings)
-
-			if self.isUsingMasterVersion():
-				#	Checks if there are states that use update Master
-				if len(self.masterData) > 0:
-					executeMaster = True
-				else:
-					executeMaster = False
-				
-			else:
-				executeMaster = False
-
-			#	Submits to farm plugin
-			submitResult = farmPlugin.sm_render_submitJob(
-				origin,
-				self.outputPath,
-				None,
-				handleMaster=False,
-				details=farmDetails,
-				useBatch=executeMaster,
-				sceneDescription=False
-				)
-		except:
-			submitResult = False
-		
-		#	Deletes temp comp file
-		try:
-			shutil.rmtree(tempDir)
-		except:
-			logger.warning(f"Unable to remove temp directory:  {tempDir}")
-
-		#	Remove any temp Scale tools
-		self.deleteTempScaleTools()
-
-		#	Reset Comp settings to Original
-		self.loadOrigCompSettings(comp, self.origCompSettings)
-
-		#	Reconfigure pass-through of Savers
-		self.origSaverStates("load", comp, self.origSaverList)
-
-		#	Save the original settings to original file
-		comp.Save(currFile)
-
-		#	Create versionInfo file for each state
-		versionResult = self.executeGroupVersioninfo(rSettings)
-
-		#	Executes Farm update Master if applicable
-		if submitResult and executeMaster:
-			masterResult = self.submitFarmGroupMaster(origin, farmPlugin, submitResult, farmDetails)
-
-		#	Returns result string back to Core for UI
-		#	Cannot figure out why there is a 'False' in the return string, but it is needed.
-		if executeMaster:
-			if submitResult and versionResult and masterResult:
-				logger.debug("Farm submission sucessful")
-				return "Result=Success"
-			else:
-				if not submitResult:
-					logger.warning("Error (Failed to submitGroup Render to Farm)")
-					return "error (Failed to submitGroup Render to Farm)", False
-				if not versionResult:
-					logger.warning("Error (Failed to create versionInfo Farm job)")
-					return "error (Failed to create versionInfo Farm job)", False
-				if not masterResult:
-					logger.warning("Error (Failed to update Master Farm job)")
-					return "error (Failed to update Master Farm job)", False
-		else:
-			if submitResult and versionResult:
-				logger.debug("Farm submission sucessful")
-				return "Result=Success"
-			else:
-				if not submitResult:
-					logger.warning("Error (Failed to submitGroup Render to Farm)")
-					return "error (Failed to submitGroup Render to Farm)", False
-				if not versionResult:
-					logger.warning("Error (Failed to create versionInfo Farm job)")
-					return "error (Failed to create versionInfo Farm job)", False
-				
-
-	@err_catcher(name=__name__)
-	def create3DRenderNode(self, stateUID: str):
-		'''Create and connect Merge3D and Renderer3D tools for a state tool.
-
-		Args:
-			stateUID (str): UID of the imported scene tool.
-		'''
-		comp:Composition_ = self.getCurrentComp()
-		flow:FlowView_ = comp.CurrentFrame.FlowView
-		try:
-			scenetool = Fus.getToolByUID(comp, stateUID)
-			if scenetool:
-				x:float = 0.0
-				y:float = 0.0
-				x, y = flow.GetPosTable(scenetool).values()
-				mrg:Tool_ = comp.AddTool("Merge3D", x, y)
-				flow.SetPos(mrg, x+1.5, y)
-				ren:Tool_ = comp.AddTool("Renderer3D", x, y)
-				flow.SetPos(ren, x+3, y)
-
-				if scenetool.Name.startswith("ROOT_"):
-					product = scenetool.Name.split("ROOT_")[1]
-					mrg.SetAttrs({'TOOLS_Name' : "3DSceneMerge_" + product})
-					ren.SetAttrs({'TOOLS_Name' : "3DRender_" + product})
-				
-				mrg.ConnectInput("SceneInput1", scenetool)
-				ren.ConnectInput("SceneInput", mrg)
-
-				flow.Select()
-				flow.Select(mrg)
-				flow.Select(ren)
-				Fus.focusOnTool(comp, mrg, 1.0)
-
-		except Exception as e:
-			logger.warning(f"Error: {e} (Failed to create 3DScene correctly)")
-
-
-	@err_catcher(name=__name__)
-	def sm_view_FocusStateTool(self, stateUID: str):
-		'''Focus the flow view on a state tool, if it exists.
-
-		Args:
-			stateUID (str): UID of the tool to focus.
-		'''
-		comp:Composition_ = self.getCurrentComp()
-		focustool = Fus.getToolByUID(comp, stateUID)
-
-		if focustool:
-			Fus.focusOnTool(comp, focustool)
-		else:
-			self.core.popup("No state tool was found",  severity="info")
-
-
-	#	NOT USED HERE
-	@err_catcher(name=__name__)
-	def sm_render_undoRenderSettings(self, origin: Any, rSettings: dict[str, Any]):
-		'''Accept the render-settings restore callback; no action is implemented.
-
-		Args:
-			origin: Render state.
-			rSettings (dict): Render settings.
-		'''
-		pass
-
-
-	#	Sets Deadline args that are called from Deadline plugin
-	@err_catcher(name=__name__)
-	def sm_render_getDeadlineParams(self, origin: Any, dlParams: Any, homeDir: str):
-		'''Add Fusion plugin and render override settings to Deadline parameters.
-
-		Args:
-			origin: Render state.
-			dlParams: Deadline job and plugin parameter mapping to update.
-			homeDir (str): Directory used for submission files.
-		'''
-		#	Sets Deadling jobinfo arg file location
-		dlParams["jobInfoFile"] = os.path.join(homeDir, "temp", "fusion_submit_info.job")
-
-		dlParams["jobInfos"]["Plugin"] = "Fusion"
-
-		#	Uses StateManager comment for Deadline comment
-		try:
-			dlParams["jobInfos"]["Comment"] = self.MP_stateManager.publishComment
-		except:
-			dlParams["jobInfos"]["Comment"] = "Prism-Submission-Fusion_ImageRender"
-
-		#	Sets Deadling plugininfo arg file location
-		dlParams["pluginInfoFile"] = os.path.join(homeDir, "temp", "fusion_plugin_info.job")
-
-		dlParams["pluginInfos"]["Version"] = str(math.floor(self.getAppVersion(origin)))
-		dlParams["pluginInfos"]["OutputFile"] = dlParams["jobInfos"]["OutputFilename0"]
-
-		#	Uses Fusion proxy command for rez's less than 100%
-		scaleOvrType, scaleOvrCode = self.getScaleOverride(self.rSettings)
-		if scaleOvrType == "proxy":
-			dlParams["pluginInfos"]["Proxy"] = scaleOvrCode
-
-		hiQualOvr = self.getHiQualOverride(self.rSettings)
-		if hiQualOvr is not None:
-			dlParams["pluginInfos"]["HighQuality"] = hiQualOvr
-
-		blurOvr = self.getBlurOverride(self.rSettings)
-		if blurOvr is not None:
-			dlParams["pluginInfos"]["MotionBlur"] = blurOvr
-
-
-	@err_catcher(name=__name__)
-	def sm_render_managerChanged(self, origin: Any, isPandora: Any):
-		'''Accept the render manager change callback; no action is implemented.
-
-		Args:
-			origin: Render state.
-			isPandora: Whether the selected manager is Pandora.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def getCurrentRenderer(self, origin: Any) -> str:
-		'''Return the renderer label used by the integration.
-
-		Args:
-			origin: Render state.
-		'''
-		return "Renderer"
-	
-
-	@err_catcher(name=__name__)
-	def getCurrentSceneFiles(self, origin: Any) -> Any:
-		'''Return the current scene file in a list.
-
-		Args:
-			origin: State requesting the scene files.
-		'''
-		curFileName = self.core.getCurrentFileName()
-		scenefiles = [curFileName]
-		return scenefiles
-	
-
-	@err_catcher(name=__name__)
-	def sm_render_getRenderPasses(self, origin: Any) -> list[Any]:
-		'''Return available render passes for the state.
-
-		Args:
-			origin: Render state.
-
-		Returns:
-			list: Currently empty render pass list.
-		'''
-		return []
-	
-
-	@err_catcher(name=__name__)
-	def sm_render_addRenderPass(self, origin: Any, passName: str, steps: Any):
-		'''Accept a render pass request; adding passes is not implemented.
-
-		Args:
-			origin: Render state.
-			passName (str): Requested pass name.
-			steps: Available pass choices.
-		'''
-		pass
-
-
-	@err_catcher(name=__name__)
-	def sm_render_preExecute(self, origin: Any) -> Any:
-		'''Return integration warnings before a render state executes.
-
-		Args:
-			origin: Render state.
-
-		Returns:
-			list: Currently empty warning list.
-		'''
-		warnings = []
-		return warnings
-	
-
-	@err_catcher(name=__name__)
-	def getProgramVersion(self, origin: Any) -> str:
-		'''Return the integration's program version string.
-
-		Args:
-			origin: State requesting the version.
-		'''
-		return "1.0"
-	
-
-	@err_catcher(name=__name__)
-	def deleteNodes(self, stateUID: str):
-		'''Delete the legacy 3D tools belonging to a state in an undo group.
-
-		Args:
-			stateUID (str): UID of the state whose tools should be removed.
-		'''
-		comp:Composition_ = self.getCurrentComp()
-		with Helper.LOCK_UNDO_BLOCK(comp, "delete Legacy3D Nodes", lock=False):
-			Fus3d.deleteTools(comp, stateUID)
-
-
-
-	################################################
-	#                                              #
-	#                    PLAYBLAST                 #
-	#                                              #
-	################################################						#	TODO - NEED PLAYBLAST?
-
-	# @err_catcher(name=__name__)
-	# def sm_playblast_startup(self, origin):		
-	# 	frange = self.getFrameRange(origin)
-	# 	origin.sp_rangeStart.setValue(frange[0])
-	# 	origin.sp_rangeEnd.setValue(frange[1])
-
-
-	# @err_catcher(name=__name__)
-	# def sm_playblast_createPlayblast(self, origin, jobFrames, outputName):
-	# 	pass
-
-
-	# @err_catcher(name=__name__)
-	# def sm_playblast_preExecute(self, origin):
-	# 	warnings = []
-
-	# 	return warnings
-
-
-	# @err_catcher(name=__name__)
-	# def sm_playblast_execute(self, origin):
-	# 	pass
-
-
-	# @err_catcher(name=__name__)
-	# def sm_playblast_postExecute(self, origin):
-	# 	pass
-
-
-	# @err_catcher(name=__name__)
-	# def sm_createRenderPressed(self, origin):
-	# 	comp = self.getCurrentComp()
-	# 	if self.sm_checkCorrectComp(comp):
-	# 		origin.createPressed("Render")
-
-
-		
-
-
-	################################################
-	#                                              #
-	#              MEDIA BROWSER MENU              #
-	#                                              #
-	################################################
-	
-
-	#	Creates colored icons for rcl task color menu
-	@err_catcher(name=__name__)
-	def create_color_icon(self, color: Any, diameter: int=8) -> Any:
-		'''Draw a circular color swatch for a task color menu.
-
-		Args:
-			color: Qt color used for the swatch.
-			diameter (int): Swatch width and height in pixels.
-
-		Returns:
-			The pixmap, or None if drawing fails.
-		'''
-		try:
-			# Create a QPixmap to draw the circle
-			pixmap = QPixmap(diameter, diameter)
-			pixmap.fill(QColor("transparent"))  # Transparent background
-			
-			# Draw the circle
-			painter = QPainter(pixmap)
-			painter.setRenderHint(QPainter.Antialiasing)
-			painter.setBrush(color)
-			painter.setPen(QColor("transparent"))  # No border
-			painter.drawEllipse(0, 0, diameter, diameter)
-			painter.end()
-			
-			return pixmap
-		except:
-			logger.warning("ERROR: Unable to create task color icon")
-			return None
-	
-
-	#	Selects desired tools in Comp
-	@err_catcher(name=__name__)
-	def selecttasknodes(self, nodeUIDs: Any):
-		'''Select the Fusion tools connected to the supplied task node UIDs.
-
-		Args:
-			nodeUIDs: UIDs used to find the connected tools.
-		'''
-		comp = self.getCurrentComp()
-		flow:FlowView_ = comp.CurrentFrame.FlowView
-		# deselect all nodes
-		flow.Select()
-
-		toolsToSelectUID = Fus.getConnectedNodes(comp, nodeUIDs)
-		
-		if not toolsToSelectUID:
-			logger.debug("There are not Loaders associated with this task.")
-			self.core.popup("There are no loaders for this task.", severity="info")
-			return
-				
-		#	Select all tools
-		for toolUID in toolsToSelectUID:
-			try:
-				if Fus.toolExists(comp, toolUID):
-					tool = Fus.getToolByUID(comp, toolUID)
-					flow.Select(tool, True)
-			except:
-				pass
-
-	@err_catcher(name=__name__)
-	def colorLegacy3DTaskNodes(self, stateUID: str, color: Any):
-		'''Apply or clear the tile color of a legacy 3D state's tools.
-
-		Args:
-			stateUID (str): UID identifying the state.
-			color: Fusion RGB color mapping.
-		'''
-		comp = self.getCurrentComp()
-		# in Legacy3d we give an empty list to the parameter with the stateIdinside as only param.
-		statenodesuids:list[str] = Fus3d.getStateNodesList(comp, stateUID)
-		toolsToColor:list[Tool_] = Fus3d.getToolsFromNodeList(comp, statenodesuids)
-
-		#	If the RGB is the Clear Color code
-		for tool in toolsToColor:
-			try:
-				if color['R'] == 0.000011 and color['G'] == 0.000011 and color['B'] == 0.000011:
-					tool.TileColor = None
-				else:
-					tool.TileColor = color
-					logger.debug(f"Set color of tool: {tool.Name}")
-			except:
-				logger.warning(f"ERROR: Cannot set color of tool: {tool.Name}.")
-
-
-	#	Colors tools in Comp
-	@err_catcher(name=__name__)
-	def colorTools(self, toolsToColor: list[Any], color: Any):
-		'''Apply or clear the tile color of one or more Fusion tools.
-
-		Args:
-			toolsToColor: Tool or list of tools to color.
-			color: Fusion RGB color mapping.
-		'''
-		comp = self.getCurrentComp()
-
-		#	Handle if Passed Single Tool
-		if not isinstance(toolsToColor, list):
-			toolsToColor = [toolsToColor]
-
-		for tool in toolsToColor:
-			#	If the RGB is the Clear Color code
-			if color['R'] == 0.000011 and color['G'] == 0.000011 and color['B'] == 0.000011:
-				try:
-					tool.TileColor = None
-				except:
-					logger.warning(f"ERROR: Unable to clear the color of the Loader: {tool}.")
-			else:
-				try:
-					tool.TileColor = color
-					logger.debug(f"Set color of tool: {tool}")
-				except:
-					logger.warning(f"ERROR: Cannot set color of tool: {tool}")
-
-
-
-
-	################################################
-	#                                              #
 	#        	       CALLBACKS                   #
-	#                                              #
 	################################################
 	
 
@@ -4918,7 +755,990 @@ path = r\"%s\"
 					curState.setCheckState(0, Qt.Checked)
 				else:
 					curState.setCheckState(0, Qt.Unchecked)
+
+
+
+	############################
+	#          STATES          #
+	############################
+
+	@err_catcher(name=__name__)
+	def setDefaultState(self):
+		'''Initialize Prism state data on the active State Manager composition.'''
+
+		comp = self.getCurrentComp()
+		if self.sm_checkCorrectComp(comp):
+			Fus.setDefaultState(comp)
+
+
+	@err_catcher(name=__name__)
+	def sm_saveStates(self, origin: Any, buf: Any):
+		'''Save serialized states if the active composition still matches.
+
+		Args:
+			origin: State Manager callback origin.
+			buf (str): Serialized state data.
+		'''
+		comp = self.getCurrentComp()
+		# The comp check for the imports should be done also in the  states operations.
+		# here we just do a check,  by doing that we can check again in another function where we can actually interrupt the process
+		# in the other functions if there is a problem but avoid corrupting the comp's states.
+		if self.sm_checkCorrectComp(comp, displaypopup=False, deleteSM=False):
+			Fus.sm_saveStates(comp, buf)
+
+
+	@err_catcher(name=__name__)
+	def sm_saveImports(self, origin: Any, importPaths: str):
+		'''Save serialized import paths if the active composition still matches.
+
+		Args:
+			origin: State Manager callback origin.
+			importPaths (str): Serialized import paths.
+		'''
+		comp = self.getCurrentComp()
+		# The comp check for the imports should be done also in the import and delete functions for import states.
+		# here we just do a check, but by doing it there we can actually interrupt the process.
+		if self.sm_checkCorrectComp(comp, displaypopup=False, deleteSM=False):
+			Fus.sm_saveImports(comp, importPaths)
+
+
+	@err_catcher(name=__name__)
+	def sm_readStates(self, origin: Any) -> Any:
+		'''Read serialized state data from the active State Manager composition.
+
+		Args:
+			origin: State Manager callback origin.
+
+		Returns:
+			str or None: Serialized states, or None if the composition does not match.
+		'''
+
+		comp = self.getCurrentComp()
+		if self.sm_checkCorrectComp(comp):
+			return Fus.sm_readStates(comp)
+
+	@err_catcher(name=__name__)
+	def sm_createStatePressed(self, origin: Any, stateType: str) -> Optional[list[Any]]:
+		'''Check the composition before the State Manager creates a state.
+
+		Args:
+			origin: State Manager callback origin.
+			stateType (str): Type of state requested.
+
+		Returns:
+			list or None: An empty list if creation can proceed, otherwise None.
+		'''
+
+		comp = self.getCurrentComp()
+		if self.sm_checkCorrectComp(comp):
+			return []
 		
+		logger.warning("ERROR: Unable to to create state")
+		return None
+
+
+	@err_catcher(name=__name__)
+	def sm_deleteStates(self, origin: Any):
+		'''Reset the composition's Prism state data without deleting Fusion tools.
+
+		Args:
+			origin: State Manager callback origin.
+		'''
+
+		comp = self.getCurrentComp()
+		if self.sm_checkCorrectComp(comp):
+			#	Sets the states datablock to empty default state
+			Fus.setDefaultState(comp)
+			self.core.popup("All States have been removed.\n"
+							"You may have to remove associated Loaders and Savers\n"
+							"from the comp manually.")
+
+
+	@err_catcher(name=__name__)
+	def getImportPaths(self, origin: Any) -> Any:
+		'''Read serialized import paths from the active State Manager composition.
+
+		Args:
+			origin: State Manager callback origin.
+
+		Returns:
+			str, bool, or None: Import data, False if unavailable, or None on a comp mismatch.
+		'''
+
+		comp = self.getCurrentComp()
+		if self.sm_checkCorrectComp(comp):
+			return Fus.getImportPaths(comp)
+
+
+#########################################
+#########################################
+#########################################
+		
+
+	@err_catcher(name=__name__)
+	def autosaveEnabled(self, origin: Any) -> bool:
+		'''Report that Prism's autosave is not enabled for Fusion.
+
+		Args:
+			origin: Prism callback origin.
+
+		Returns:
+			bool: False.
+		'''
+
+		return False
+	
+
+	@err_catcher(name=__name__)
+	def getIconPathForFileType(self, extension: str) -> Any:
+		'''Get the custom icon for Fusion auto-backup files when available.
+
+		Args:
+			extension (str): File extension including the leading period.
+
+		Returns:
+			str or None: Icon path, or None for other types or a missing icon.
+		'''
+
+		if extension == ".autocomp":
+			icon = os.path.join(self.pluginDirectory, "UserInterfaces", "Fusion-Autosave.ico")
+			if os.path.isfile(icon):
+				return icon
+			else:
+				logger.warning("ERROR: Fusion auto-save icon not found")
+
+		return None
+	
+
+	@err_catcher(name=__name__)
+	def sceneOpen(self, origin: Any):
+		'''Provide the currently unused scene-open callback.
+		Called from core.sceneOpen()
+
+		Args:
+			origin: Prism callback origin.
+		'''
+
+		# if self.core.shouldAutosaveTimerRun():
+		# 	origin.startAutosaveTimer()
+		pass
+
+
+	@err_catcher(name=__name__)
+	def getCurrentComp(self) -> Any:
+		'''Get the active composition through Fusion's scripting connection.
+
+		Returns:
+			The active composition, or None if it cannot be resolved.
+		'''
+
+		try:
+			curComp = self.fusion.GetCurrentComp()
+			# logger.debug(f"CurrentComp: {curComp.GetAttrs('COMPS_Name')}")
+			return curComp
+		except Exception as e:
+			logger.warning(f"ERROR: Failed to resolve the current Fusion comp:\n{e}")
+			return None
+
+
+	@err_catcher(name=__name__)
+	def sm_import_startup(self, origin: Any):
+		'''Provide the currently unused import-state startup callback.
+
+		Args:
+			origin: Import state.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_checkCorrectComp(self, comp: Any, displaypopup:bool=True, deleteSM:bool=True) -> bool:
+		'''Check that the active comp matches the one used to open State Manager.
+
+		Args:
+			comp: Current Fusion composition.
+			displaypopup (bool): Show a warning on mismatch.
+			deleteSM (bool): Close and restart State Manager on mismatch.
+
+		Returns:
+			bool: Whether the composition matches, or no comp was recorded.
+		'''
+
+		if self.comp:
+			try:
+				if self.comp.GetAttrs("COMPS_Name") == comp.GetAttrs("COMPS_Name"):
+					return True
+				else:
+					raise Exception
+			except:
+				logger.warning("ERROR: The State Manager was originally opened in another comp.\n" 
+								"It will now close and open again to avoid corrupting this comp's state data.")
+				if displaypopup:
+					self.core.popup("The State Manager was originally opened in another comp.\n"
+									"It will now close and open again to avoid corrupting this comp's state data.")
+				# deleteSM allows to use this function as a boolean check without deleting the StateManager.
+				if deleteSM:
+					self.core.closeSM(restart=True)
+				return False
+			
+		return True
+	
+	
+	@err_catcher(name=__name__)
+	def sm_getExternalFiles(self, origin: Any) -> list[Any]:
+		'''Return empty external-file lists for Prism's State Manager callback.
+
+		Args:
+			origin: State Manager callback origin.
+
+		Returns:
+			list: Two empty lists.
+		'''
+
+		extFiles = []
+		return [extFiles, []]
+
+	
+
+	@err_catcher(name=__name__)
+	def getSceneExtension(self, origin: Any) -> Any:
+		'''Get the first supported Fusion scene extension.
+
+		Args:
+			origin: Prism callback origin.
+
+		Returns:
+			str: Scene file extension.
+		'''
+
+		return self.sceneFormats[0]
+		
+
+	@err_catcher(name=__name__)
+	def getFrameRangeRenderCmd(self, comp: Any, rSettings: dict[str, Any], group: Any) -> Any:
+		'''Returns the framerange key/value to be used in the render command.
+
+		Args:
+			comp: Composition associated with the render.
+			rSettings (dict): Render range and override settings.
+			group (bool): Whether the render belongs to a render group.
+
+		Returns:
+			dict or str: Fusion frame arguments, or an empty string on error.
+		'''
+
+		renderCmd = {}
+
+		try:
+			#	ImageRender
+			if not group:
+				#	Range types other than expression
+				if rSettings["rangeType"] != "Expression":
+					renderCmd['Start'] = rSettings["startFrame"]
+					renderCmd['End'] = rSettings["endFrame"]
+
+				#	Range type is expression	
+				else:
+					renderCmd["FrameRange"] = ", ".join(str(i) for i in rSettings["frames"])
+
+			#	RenderGroup
+			else:
+				#	If framerange override from group
+				if "frameOvr" in rSettings and rSettings["frameOvr"]:
+					#	If range type is not expression
+					if rSettings["rangeType"] != "Expression":
+						renderCmd['Start'] = int(rSettings["frame_start"])
+						renderCmd['End'] = int(rSettings["frame_end"])
+
+					#	If range type is expression	
+					else:
+						renderCmd["FrameRange"] = ", ".join(str(i) for i in rSettings["frames"])
+
+				#	If no override uses comp range
+				else:
+					renderCmd['Start'], renderCmd['End'] = self.getFrameRange(self)
+
+			return renderCmd
+		
+		except Exception as e:
+			logger.warning(f"ERROR: Failed to construct framerange renderCmd:\n{e}")
+			return ""
+
+
+	@err_catcher(name=__name__)
+	def getAppVersion(self, origin: Any) -> Any:
+		'''Get the version reported by the Fusion scripting connection.
+
+		Args:
+			origin: Prism callback origin.
+
+		Returns:
+			Fusion's version value, or None if unavailable.
+		'''
+
+		try:
+			return self.fusion.Version
+		except:
+			return None
+		
+		
+	@err_catcher(name=__name__)
+	def getFuseFormat(self, extension: str) -> Any:
+		'''Return the Fusion format name for an output extension, if supported.
+
+		Args:
+			extension (str): Output file extension.
+		'''
+		for fmt in self.outputFormats:
+			if fmt["extension"] == extension.lower():
+				fuseFormat = fmt["fuseName"]
+				return fuseFormat
+
+	
+
+	################################################
+	#                 THUMBNAIL                    #
+	################################################
+
+	@err_catcher(name=__name__)
+	def captureViewportThumbnail(self) -> Any:
+		'''Capture a thumbnail from the current composition while it is locked.
+
+		Returns:
+			The captured pixmap, or None if no thumbnail was produced.
+		'''
+		comp = self.getCurrentComp()
+
+		with Helper.LOCK_UNDO_BLOCK(comp):
+			thumb = self.wrapped_CaptureViewportThumbnail(comp)
+
+		return thumb
+
+
+	@err_catcher(name=__name__)
+	def wrapped_CaptureViewportThumbnail(self, comp: Any) -> Any:
+		'''Render a temporary thumbnail and restore existing Saver states.
+
+		Args:
+			comp: Fusion composition to capture.
+
+		Returns:
+			The captured pixmap, or None if no thumbnail was produced.
+		'''
+		#   Make temp dir and file
+		tempDir = os.path.join(self.pluginDirectory, "Temp")
+		if not os.path.exists(tempDir):
+			os.mkdir(tempDir)
+		thumbPath = os.path.join(tempDir, "FusionThumb.jpg")
+		thumbName = os.path.basename(thumbPath).split('.')[0]
+
+		#   Get Fusion API stuff
+		if not comp:
+			comp = self.getCurrentComp()
+
+		try:
+			thumbSaver = None
+			origSaverList = {}
+
+			#   Get tool through logic (Selected or Saver or last)
+			thumbTool = self.findThumbnailTool(comp)
+
+			if thumbTool:
+				#   Save pass-through state of all savers
+				origSaverList = self.origSaverStates("save", comp, origSaverList)
+
+				# Add a Saver tool to the composition
+				thumbSaver = Fus.addTool(comp, "Saver")
+
+				# Connect the Saver tool to the currently selected tool
+				thumbSaver.Input = thumbTool
+
+				# Set the path for the Saver tool
+				thumbSaver.Clip = os.path.join(tempDir, thumbName + ".jpg")
+
+				#   Get current frame number
+				currFrame = Fus.getCurrentFrame(comp)
+
+				#	Get Comps render range
+				origStartFrame, origEndFrame = Fus.getRenderRange(comp)
+
+				# Temporarily set the render range to the current frame
+				Fus.setRenderRange(comp, currFrame, currFrame)
+
+				# Render the current frame
+				comp.Render()
+
+				# Restore the original render range
+				Fus.setRenderRange(comp, origStartFrame, origEndFrame)
+
+			#   Deals with the frame number suffix added by Fusion rener
+			pattern = os.path.join(tempDir, thumbName + "*.jpg")
+			renderedThumbs = glob.glob(pattern)
+
+			if renderedThumbs:
+				renderedThumb = renderedThumbs[0]  # Assuming only one matching file
+				os.rename(renderedThumb, thumbPath)
+				logger.debug(f"Created Thumbnail from: {Fus.getToolName(thumbTool)}")
+			
+		except Exception as e:
+			logger.warning(f"ERROR: Filed to create thumbnail:\n{e}")
+
+		if thumbSaver:
+			try:
+				thumbSaver.Delete()
+			except:
+				pass
+
+		#   Restore pass-through state of orig savers
+		self.origSaverStates("load", comp, origSaverList)
+
+		#   Get pixmap from Prism
+		if os.path.isfile(thumbPath):
+			pm = self.core.media.getPixmapFromPath(thumbPath)
+		else:
+			pm = None
+
+		#   Delete temp dir
+		if os.path.exists(tempDir):
+			shutil.rmtree(tempDir)
+
+		return pm
+
+
+	@err_catcher(name=__name__)
+	def origSaverStates(self, mode: str, comp: Any, origSaverList: bool) -> Any:
+		'''Handle Savers pass-through state for thumb capture.
+
+		Args:
+			mode (str): "save" to capture states, or "load" to restore them.
+			comp: Fusion composition containing the Savers.
+			origSaverList: Mapping of Saver names to saved passthrough states.
+
+		Returns:
+			The updated Saver state mapping.
+		'''
+		# saverList = self.getSaverList(comp)
+		saverList = Fus.getAllToolsByType(comp, "Saver")
+		for tool in saverList:
+			toolName = Fus.getToolName(tool)
+
+			if mode == "save":
+				# Save the current pass-through state
+				origSaverList[toolName] = Fus.isPassThrough(comp, tool=tool)
+				Fus.setPassThrough(comp, tool=tool, passThrough=True)
+			elif mode == "load":
+				# Restore the original pass-through state
+				if toolName in origSaverList:
+					Fus.setPassThrough(comp, tool=tool, passThrough=origSaverList[toolName])
+
+		return origSaverList
+
+
+	@err_catcher(name=__name__)
+	def findThumbnailTool(self, comp: Any) -> Any:
+		'''Choose the active tool, a Saver, or the last tool for a thumbnail.
+
+		Args:
+			comp: Fusion composition to inspect.
+
+		Returns:
+			The selected tool, or None if no suitable tool exists.
+		'''
+		# 1. Check the selected tool
+		currTool = comp.ActiveTool
+		if currTool:
+			return currTool
+
+		# 2. Check for any saver that is not pass-through
+		for tool in comp.GetToolList(False).values():
+			if self.isSaver(tool) and not Fus.isPassThrough(comp, tool=tool):
+				return tool
+
+		# 3. Check for any saver, even if pass-through
+		for tool in comp.GetToolList(False).values():
+			if self.isSaver(tool):
+				return tool
+
+		# 4. Fallback to the final tool in the flow
+		return Fus.getLastTool(comp) or None
+
+
+
+	###############################################
+	#					NODES					  #
+	###############################################
+
+	@err_catcher(name=__name__)
+	def isSaver(self, tool: Any) -> bool:
+		'''Check whether a Fusion tool is a Saver.
+
+		Args:
+			tool: Fusion tool to inspect.
+
+		Returns:
+			bool: True if the tool is a Saver.
+		'''
+		# Check if tool is valid
+		if not tool:
+			return False
+		try:
+			# Check if tool name is 'Saver' (should work if node is renamed)
+			if Fus.getToolType(tool) == "Saver":
+				return True
+			else:
+				return False
+		except:
+			return False
+	
+
+	@err_catcher(name=__name__)
+	def getRendernodeName(self, stateName: str) -> Any:
+		'''Build a Fusion-legal Saver name from a state identifier.
+
+		Args:
+			stateName (str): State identifier.
+
+		Returns:
+			str: Saver name.
+		'''
+		legalName = Helper.getFusLegalName(stateName)
+		toolName = f"PrSAVER_{legalName}"
+
+		return toolName
+	
+	
+	@err_catcher(name=__name__)
+	def createRendernode(self, toolUID: Any, toolData: Any):
+		'''Creates Saver with UUID associated with ImageRender state.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Saver configuration data.
+		'''
+		comp = self.getCurrentComp()
+
+		with Helper.LOCK_UNDO_BLOCK(comp, "Create Render Node"):
+			self.wrapped_createRendernode(toolUID, toolData, comp=comp)
+	
+
+	@err_catcher(name=__name__)
+	def wrapped_createRendernode(self, toolUID: Any, toolData: Any, comp: Any) -> Any:
+		'''Create and position a Saver if its UID is not already present.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Saver configuration data.
+			comp: Composition in which to create the Saver.
+
+		Returns:
+			The Saver, False on failure, or None if the composition is invalid.
+		'''
+		if not comp:
+			comp = self.getCurrentComp()
+		if self.sm_checkCorrectComp(comp):
+			if not Fus.toolExists(comp, toolUID):
+				#	Get selected Tool
+
+				selTools = Fus.getSelectedTools(comp)
+
+				#	Add Saver to Comp
+				sv = Fus.addTool(comp, "Saver", toolData)
+
+				#	Position Saver
+				if selTools:
+					try:
+						#	Move Render Node to the Right of the scene	
+						Fus.setToolPosRelative(comp, sv, selTools[0], 3)
+						# Fus.stackToolsByType(comp, sv)
+					except:
+						logger.warning(f"ERROR: Not able to position {toolData['toolName']}")
+
+			if sv:
+				logger.debug(f"Saver created for: {toolData['toolName']} - {toolData}")
+				return sv
+			else:
+				logger.warning(f"ERROR: Unable to create Saver for {toolData['toolName']}")
+				return False
+
+
+	#	Updates Saver tool name
+	@err_catcher(name=__name__)
+	def updateRendernode(self, toolUID: Any, toolData: Any):
+		'''Update a Saver in a locked composition and undo group.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Updated Saver configuration.
+		'''
+		comp = self.getCurrentComp()
+
+		with Helper.LOCK_UNDO_BLOCK(comp, "Update Render Node"):
+			self.wrapped_updateRendernode(toolUID, toolData, comp)
+
+
+	@err_catcher(name=__name__)
+	def wrapped_updateRendernode(self, toolUID: Any, toolData: Any, comp: Any) -> Any:
+		'''Configure an existing Saver in the supplied composition.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Updated Saver configuration.
+			comp: Fusion composition to update.
+
+		Returns:
+			The Saver if found, otherwise None.
+		'''
+		if self.sm_checkCorrectComp(comp):
+			sv = Fus.getToolByUID(comp, toolUID)
+
+			if sv:
+				#	Update Saver Info
+				Fus.configureTool(sv, toolData)
+				logger.debug(f"Saver updated: {toolData['toolName']}")
+			else:
+				logger.warning(f"ERROR: Not able to update: {toolData['toolName']}")
+
+			return sv
+		
+
+	@err_catcher(name=__name__)
+	def configureRenderNode(self, toolUID: Any, toolData: Any):
+		'''Configures Saver filepath and image format.
+
+		Args:
+			toolUID: UID identifying the Saver.
+			toolData: Saver output configuration.
+		'''
+		comp = self.getCurrentComp()
+		if self.sm_checkCorrectComp(comp):
+			sv = Fus.getToolByUID(comp, toolUID)
+			if sv:
+				#	Update Saver
+				Fus.configureTool(sv, toolData)
+
+				#	Check if Saver is connected to something
+				if Fus.hasConnectedInput(sv):
+					if "toolName" in toolUID:
+						logger.debug(f"Configured Saver: {toolData['toolName']}")
+					else:
+						logger.debug(f"Configured Saver: {toolData}")
+
+				else:
+					logger.debug(f"ERROR: Render Node is not connected: {toolUID}")
+			else:
+				logger.warning(f"ERROR: Render Node does not exist: {toolUID}")
+
+
+	@err_catcher(name=__name__)
+	def deleteNode(self, toolUID: Any, delAction: str):
+		'''Delete the identified Fusion tool when deletion is requested.
+
+		Args:
+			toolUID: UID identifying the tool.
+			delAction: Truthy when the tool should be deleted.
+		'''
+		comp = self.getCurrentComp()
+		if self.sm_checkCorrectComp(comp):
+			tool = Fus.getToolByUID(comp, toolUID) if delAction else None
+			if tool:
+				#	Delete the Tool from the Comp
+				try:
+					toolName = Fus.getToolName(tool)
+
+					tool.Delete()
+					logger.debug(f"Removed tool '{toolName}")
+
+				except:
+					logger.warning(f"ERROR:  Unable to remove tool from Comp: {toolUID}")
+
+
+	@err_catcher(name=__name__)
+	def deleteToolsByUID(self, toolUIDs: list[Any]):
+		'''Delete several Fusion tools in one undo group.
+
+		Much faster than calling deleteNode() for each tool.
+
+		Args:
+			toolUIDs: Prism UIDs of the tools.
+		'''
+		comp = self.getCurrentComp()
+		if not self.sm_checkCorrectComp(comp):
+			return
+
+		toolMap = Fus.getPrismToolMap(comp)
+
+		with Helper.LOCK_UNDO_BLOCK(comp, "Delete Tools"):
+			for toolUID in toolUIDs:
+				tool = toolMap.pop(toolUID, None)
+				if tool:
+					try:
+						tool.Delete()
+					except:
+						logger.warning(f"ERROR:  Unable to remove tool from Comp: {toolUID}")
+
+		logger.debug(f"Removed {len(toolUIDs)} tools")
+
+	
+
+
+	################################################
+	#                 STATE MANAGER                #
+	################################################
+
+	@err_catcher(name=__name__)
+	def sm_export_addObjects(self, origin:"PrismCore", objects: Any=None):
+		'''Add unique objects to an export state and save its settings.
+
+		Args:
+			origin: Export state receiving the objects.
+			objects: Objects to add, if supplied.
+		'''
+		if not objects:
+			objects = []  # get selected objects from scene
+
+		for i in objects:
+			if not i in origin.nodes:
+				origin.nodes.append(i)
+
+		origin.updateUi()
+		origin.stateManager.saveStatesToScene()
+
+
+	@err_catcher(name=__name__)
+	def getCamNodes(self, origin: Any, cur: bool=False) -> Any:
+		'''Return available camera choices for the export state.
+
+		Args:
+			origin: Export state requesting cameras.
+			cur (bool): Include the current view option.
+
+		Returns:
+			list: Camera choices; scene camera discovery is not implemented.
+		'''
+		sceneCams = []  # get cams from scene
+		if cur:
+			sceneCams = ["Current View"] + sceneCams
+
+		return sceneCams
+	
+
+	@err_catcher(name=__name__)												#	TODO - USED?
+	def getCamName(self, origin: Any, handle: Any) -> Any:
+		'''Resolve a camera handle to its display name.
+
+		Args:
+			origin: Export state requesting the name.
+			handle: Camera handle or "Current View".
+		'''
+		if handle == "Current View":
+			return handle
+
+		return str(nodes[0])
+	
+
+	@err_catcher(name=__name__)												#	TODO - USED?
+	def selectCam(self, origin: Any):
+		'''Select the export state's current camera if it is valid.
+
+		Args:
+			origin: Export state containing the camera.
+		'''
+		if Fus3d.isNodeValid(origin, origin.curCam):
+			select(origin.curCam)
+
+
+	@err_catcher(name=__name__)
+	def sm_export_startup(self, origin: Any):
+		'''Accept the export startup callback; no setup is implemented.
+
+		Args:
+			origin: Export state.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_export_setTaskText(self, origin: Any, prevTaskName: str, newTaskName: str):
+		'''Update the export state's displayed task name.
+
+		Args:
+			origin: Export state.
+			prevTaskName (str): Previous task name.
+			newTaskName (str): New task name.
+		'''
+		origin.l_taskName.setText(newTaskName)
+
+
+	@err_catcher(name=__name__)
+	def sm_export_removeSetItem(self, origin: Any, node: Any):
+		'''Accept the remove-item callback; removal is not implemented.
+
+		Args:
+			origin: Export state.
+			node: Node to remove.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_export_clearSet(self, origin: Any):
+		'''Accept the clear-set callback; clearing is not implemented.
+
+		Args:
+			origin: Export state.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_export_updateObjects(self, origin: Any):
+		'''Accept the update-objects callback; updating is not implemented.
+
+		Args:
+			origin: Export state.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_export_exportShotcam(self, origin: Any, startFrame: int, endFrame: int, outputName: str) -> Any:
+		'''Request Alembic and FBX exports of the current shot camera.
+
+		Args:
+			origin: Export state containing the camera.
+			startFrame (int): First frame.
+			endFrame (int): Last frame.
+			outputName (str): Output path without the format extension.
+
+		Returns:
+			The FBX export callback result.
+		'''
+		result = self.sm_export_exportAppObjects(
+			origin,
+			startFrame,
+			endFrame,
+			(outputName + ".abc"),
+			nodes=[origin.curCam],
+			expType=".abc",
+		)
+		result = self.sm_export_exportAppObjects(
+			origin,
+			startFrame,
+			endFrame,
+			(outputName + ".fbx"),
+			nodes=[origin.curCam],
+			expType=".fbx",
+		)
+		return result
+
+
+	@err_catcher(name=__name__)
+	def sm_export_exportAppObjects(
+		self,
+		origin: Any,
+		startFrame: int,
+		endFrame: int,
+		outputName: str,
+		scaledExport: bool=False,
+		nodes: Optional[list[Any]]=None,
+		expType: Optional[str]=None,
+	):
+		'''Accept an object export request; exporting is not implemented.
+
+		Args:
+			origin: Export state.
+			startFrame (int): First frame.
+			endFrame (int): Last frame.
+			outputName (str): Output file path.
+			scaledExport (bool): Whether a scaled export was requested.
+			nodes (list): Optional objects to export.
+			expType (str): Optional export format.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_export_preDelete(self, origin: Any):
+		'''Accept the pre-delete export callback; no action is implemented.
+
+		Args:
+			origin: Export state being deleted.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_export_unColorObjList(self, origin: Any):
+		'''Restore the default export object list border.
+
+		Args:
+			origin: Export state containing the object list.
+		'''
+		origin.lw_objects.setStyleSheet(
+			"QListWidget { border: 3px solid rgb(50,50,50); }"
+		)
+
+
+	@err_catcher(name=__name__)
+	def sm_export_typeChanged(self, origin: Any, idx: int):
+		'''Accept the export type change callback; no action is implemented.
+
+		Args:
+			origin: Export state.
+			idx (int): Selected type index.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_export_preExecute(self, origin: Any, startFrame: int, endFrame: int) -> Any:
+		'''Return export warnings before execution.
+
+		Args:
+			origin: Export state.
+			startFrame (int): First frame.
+			endFrame (int): Last frame.
+
+		Returns:
+			list: Currently empty warning list.
+		'''
+		warnings = []
+
+		return warnings
+
+
+	@err_catcher(name=__name__)
+	def sm_export_loadData(self, origin: Any, data: Any):
+		'''Accept saved export data; no loading action is implemented.
+
+		Args:
+			origin: Export state.
+			data: Saved state data.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_export_getStateProps(self, origin: Any, stateProps: dict[str, Any]) -> Any:
+		'''Return the supplied export state properties.
+
+		Args:
+			origin: Export state.
+			stateProps (dict): Properties collected by Prism.
+
+		Returns:
+			dict: The supplied properties.
+		'''
+		stateProps.update()
+
+		return stateProps
+
+
+
+	################################################
+	#                 IMPORTIMAGES                 #
+	################################################
+
 
 	#	This is called from the import buttons in the SM (Import Image and Import 3D) or called from outside code
 	@err_catcher(name=__name__)
@@ -4941,7 +1761,6 @@ path = r\"%s\"
 		}
 		
 		"""
-
 
 		comp = self.getCurrentComp()	
 		if self.sm_checkCorrectComp(comp):
@@ -4990,6 +1809,2246 @@ path = r\"%s\"
 
 
 	@err_catcher(name=__name__)
+	def imageImport(self, state: 'Image_ImportClass', importData: Dict[str, Any], sortMode: str) -> Any:
+		'''Import image media in a locked composition and undo group.
+
+		Args:
+			state: Image import state.
+			importData (dict): Media and file data to import.
+			sortMode (str): Loader sorting mode.
+
+		Returns:
+			The wrapped import result.
+		'''
+		logger.debug("Importing image media", sort_mode=sortMode)
+		comp = self.getCurrentComp()
+
+		with Helper.LOCK_UNDO_BLOCK(comp, "Import Media"):
+			result = self.wrapped_ImageImport(comp, state, importData, sortMode)
+
+		return result
+
+
+	#	Receives importData and adds the Loaders to the Comp
+	@err_catcher(name=__name__)
+	def wrapped_ImageImport(self, comp: Any, state: 'Image_ImportClass', importData: Dict[str, Any], sortMode: str) -> Any:
+		"""Receives importData and adds the Loaders to the Comp
+
+		Example importData:
+			{		
+			'stateUID': '0b67a0f6',
+			'identifier': 'SingleLyr-MultiAOV',
+			'displayName': 'SingleLyr-MultiAOV',
+			'mediaType': '3drenders',
+			'itemType': 'shot',			(or 'asset')
+			'asset': 'monkey',			(based on 'itemType')
+			'sequence': '010_seq',		(based on 'itemType')
+			'shot': '010_shot',			(based on 'itemType')
+			'locations': {
+						'global': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002'
+						}, 
+			'path': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002\\AO',
+			'extension': '.exr',
+			'version': 'v002',
+			'aovs': ['AO', 'Beauty', 'DiffCol'],
+			'channels': ['RGBA],
+			'files': [
+						{
+							'basefile': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002\\AO\\010_MEDIA-010_MEDIA_SingleLyr-MultiAOV_v002_AO.0001.exr',
+							'identifier': 'SingleLyr-MultiAOV',
+							'aov': 'AO',
+							'channel': 'RGBA',
+							'version': 'v002',
+							'frame_start': 1,
+							'frame_end': 20
+						},
+						{
+							'basefile': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002\\Beauty\\010_MEDIA-010_MEDIA_SingleLyr-MultiAOV_v002_Beauty.0001.exr',
+							'identifier': 'SingleLyr-MultiAOV',
+							'aov': 'Beauty',
+							'channel': 'RGBA',
+							'version': 'v002',
+							'frame_start': 1,
+							'frame_end': 20
+						},
+						{
+							'basefile': 'N:\\...\\3dRender\\SingleLyr-MultiAOV\\v002\\DiffCol\\010_MEDIA-010_MEDIA_SingleLyr-MultiAOV_v002_DiffCol.0001.exr',
+							'identifier': 'SingleLyr-MultiAOV',
+							'aov': 'DiffCol',
+							'channel': 'RGBA',
+							'version': 'v002',
+							'frame_start': 1,
+							'frame_end': 20
+						}
+					]
+			}
+		
+		"""
+
+		flow = comp.CurrentFrame.FlowView
+
+		#	Initilizes the Update Message stuff
+		updated = False
+		updateMsgList = []
+
+		#	Setup Sorting/Wireless modes
+		sortNodes = False
+		addWireless = False
+		if sortMode == "Sorting & Wireless":
+			sortNodes = True
+			addWireless = True
+		elif sortMode == "Sorting Only":
+			sortNodes = True
+
+		try:
+			refX, refY = None, None
+			if sortNodes:
+				#	Start at the origin in an empty comp so all new Loaders are sorted together
+				refX, refY = 0, 0
+				refNode = Fus.findLeftmostLowerTool(comp, 0.5)
+				if refNode:
+					refX, refY = Fus.getToolPosition(comp, refNode)
+					refData = Fus.getToolData(refNode) or {}
+					if refNode.GetAttrs("TOOLS_RegID") != "Loader" or refData.get("listType") != "import2d":
+						#	Leave space for both wireless nodes and a gap to the existing flow.
+						refX -= 4.5 if addWireless else 1.5
+
+			newLoaders = []
+			failed = []
+
+			#	For each import item
+			for importItem in importData["files"]:
+				itemLabel = " / ".join(filter(None, [importItem.get("aov"), importItem.get("channel")]))
+
+				try:
+					# Deselect all nodes
+					flow.Select()
+
+					#	Make base dict
+					toolData = {"nodeName": Fus.makeLdrName(importItem, importData),
+								"toolUID": importItem["fileUID"],
+								"mediaId": importData["identifier"],
+								"aov": importItem.get("aov", ""),
+								"channel": importItem.get("channel", ""),
+								"filepath": importItem["basefile"],
+								"fuseFormat": self.getFuseFormat(importData["extension"]),
+								"frame_start": importItem["frame_start"],
+								"frame_end": importItem["frame_end"],
+								"listType": "import2d",
+								"toolColor": importData["toolColor"]
+								}
+						
+					#	Add additional items if they exist
+					for key in ["displayName", "project_name", "project_path", "hierarchy", "mediaType", "stateUID", "asset",
+								"sequence", "shot", "itemType", "version", "extension", "redirect", "path", "paths", "locations"]:
+						
+						if key in importData:
+							toolData[key] = importData[key]
+
+					#	Get any Matching Tools already in the Comp
+					orig_toolUID = Fus.getUIDsFromImportData(comp, importItem, category="import2d", toolType="Loader")
+
+					#	Add Loader and configure
+					if len(orig_toolUID) == 0:
+						#	Import the image, each on its own row so the tools do not push each other away
+						rowY = refY + len(newLoaders) if refY is not None else None
+						ldr = self.addImage(comp, toolData, sortNodes, refX, rowY)
+						if ldr:
+							newLoaders.append((itemLabel, ldr))
+						else:
+							failed.append(itemLabel)
+
+					#	Update loader if it already exists in the Comp
+					else:
+						updated = True
+						doImport = True
+						orig_toolUID = orig_toolUID[0]
+						updateRes, compareMsg = self.updateImport(comp, orig_toolUID, toolData)
+
+						updateMsgList.append(compareMsg)
+
+				except Exception as e:
+					logger.warning(f"ERROR: Unable to import '{itemLabel}':\n{e}")
+					failed.append(itemLabel)
+
+			#	Create the Wireless tools for all new Loaders at once (much faster)
+			wirelessSets = []
+			if addWireless and newLoaders:
+				wirelessSets = self.createWireless([ldr for _, ldr in newLoaders]) or [None] * len(newLoaders)
+
+			importedCount = 0
+			for index, (itemLabel, ldr) in enumerate(newLoaders):
+				toolsToColor = [ldr]
+
+				if addWireless:
+					if not wirelessSets[index]:
+						try:
+							ldr.Delete()
+						except Exception as e:
+							logger.warning(f"ERROR: Unable to remove incomplete Loader:\n{e}")
+						failed.append(itemLabel)
+						continue
+					toolsToColor.extend(wirelessSets[index])
+
+				importedCount += 1
+
+				#	Color Tools if Color Selected
+				if importData["toolColor"] != "Clear Color":
+					#   Get rgb color from dict
+					colorRGB = self.fusionToolsColorsDict[importData["toolColor"]]
+					#   Color tool
+					self.colorTools(toolsToColor, colorRGB)
+
+			if failed:
+				msg = "Unable to import the following:\n\n" + "\n".join(failed)
+				logger.warning(f"ERROR: {msg}")
+				self.core.popup(f"ERROR: {msg}")
+
+				if not importedCount and not updated:
+					return False
+
+
+			##########################
+			# SORT ALL PRISM LOADERS #
+			##########################
+					
+			#	If Not Sorting
+			if not sortNodes:
+				logger.debug(f"Imported  {importData['identifier']} without sorting")
+				result = "Imported Image without Sorting"
+				doImport = True
+
+			#	If Sorting
+			else:
+				#	Sort and Arrange Loaders and Wireless tools
+				self.sortLoaders(comp, currentStateID=importData["stateUID"])
+
+				logger.debug(f"Imported  and sorted {importData['identifier']}")
+				result = "Imported Image without Sorting"
+				doImport = True
+
+			if updated:
+				return {"result": "updated", "updateMsgList": updateMsgList, "doImport": doImport}
+			else:
+				return {"result": result, "doImport": doImport}
+
+		except Exception as e:
+			logger.warning(f"ERROR:  Unable to import Images:\n{e}")
+			self.core.popup(f"ERROR:  Unable to import Images:\n{e}")
+
+
+	@err_catcher(name=__name__)
+	def addImage(self, comp: Any, toolData: Any, sortNodes: bool, refX: Optional[float]=None, refY: Optional[float]=None) -> Any:
+		'''Create and configure a Loader.
+
+		Args:
+			comp: Fusion composition.
+			toolData: Loader configuration and media data.
+			sortNodes (bool): Position the Loader using the reference coordinates.
+			refX (float): Optional horizontal reference position.
+			refY (float): Optional vertical reference position.
+
+		Returns:
+			The Loader, or False if creation fails.
+		'''
+		flow = comp.CurrentFrame.FlowView
+
+		try:
+			if sortNodes and refX is not None and refY is not None:
+				#	Add and configure Loader below so it will not mess up Flow
+				ldr = Fus.addTool(comp, "Loader", toolData, xPos=refX , yPos=refY + 0.5)
+			else:
+				#	Add and configure Loader without positiong
+				ldr = Fus.addTool(comp, "Loader", toolData)
+		
+			if not ldr:
+				logger.warning("ERROR: Unable to add Loader to Comp")
+				return False
+
+		except:
+			logger.warning(f"ERROR: Unable to add Loader to Comp")
+			return False
+
+		# Deselect all
+		flow.Select()
+
+		if toolData["extension"] == ".exr":
+			#	Handle Multi-part .exrs
+			try:
+				channel = toolData["channel"]
+
+				#	Check if the file has parts
+				if ldr.Clip1.OpenEXRFormat.Part:
+					#	Get list of parts in file
+					parts = ldr.Clip1.OpenEXRFormat.Part.GetAttrs('INPIDT_ComboControl_ID')
+					#	Match and assign part
+					if channel in parts.values():
+						ldr.Clip1.OpenEXRFormat.Part = channel
+			except:
+				logger.warning(f"ERROR: Unable to assign multi-part .exr for ({channel})")
+
+			try:
+				#	Get available channels from Loader
+				loaderChannels = Fus.getLoaderChannels(ldr)
+				channelData = Fus.getChannelData(loaderChannels)
+
+				#	Get the channel list for the channel being processed
+				if channelData:
+					layer = toolData["channel"]
+					if layer not in channelData:
+						#	Older saved states may still include a channel suffix
+						layer = Fus.normalizeLayerNames([layer])[0]
+
+					if layer in channelData:
+						channelDict = channelData[layer]
+					elif layer in loaderChannels:
+						channelDict = [layer]		#	Channel without a layer, such as "Z"
+					elif layer in ("RGB", "RGBA"):
+						channelDict = []			#	Keep the Loader's default channels
+					else:
+						raise KeyError(f"Layer not found in Loader channels: {layer}")
+
+					# Dictionary to map channel types to attribute names
+					channel_attributes = {
+						'r': 'RedName', 'red': 'RedName',
+						'g': 'GreenName', 'green': 'GreenName',
+						'b': 'BlueName', 'blue': 'BlueName',
+						'a': 'AlphaName', 'alpha': 'AlphaName',
+						'x': 'RedName', 'u': 'RedName',
+						'y': 'GreenName', 'v': 'GreenName',
+						'z': 'BlueName',
+						'w': 'AlphaName',
+						}
+
+					#	Assign a single channel (Depth, Mist, IndexOB, etc) to R, G, and B
+					if len(channelDict) == 1:
+						single = channelDict[0]
+						ldr.Clip1.OpenEXRFormat.RedName = single
+						ldr.Clip1.OpenEXRFormat.GreenName = single
+						ldr.Clip1.OpenEXRFormat.BlueName = single
+						if single.lower().split(".")[-1] == "z":
+							ldr.Clip1.OpenEXRFormat.ZName = single
+
+					else:
+						assigned = set()
+						#	Match the attrs based on the dict
+						for channel_str in channelDict:
+							suffix = channel_str.lower().split(".")[-1]
+							attribute = channel_attributes.get(suffix)
+
+							#	Configure Loader channels based on dict
+							if attribute:
+								setattr(ldr.Clip1.OpenEXRFormat, attribute, channel_str)
+								assigned.add(attribute)
+
+						#	Clear unused color channels so they do not show another layer
+						if assigned:
+							for attribute in {"RedName", "GreenName", "BlueName"} - assigned:
+								setattr(ldr.Clip1.OpenEXRFormat, attribute, "SomethingThatWontMatchHopefully")
+			except Exception as e:
+				#	Keep the Loader so one bad layer does not stop the remaining imports
+				msg = f"Unable to assign image channels for '{toolData.get('channel')}':\n{e}"
+				logger.warning(f"ERROR: {msg}")
+				self.core.popup(f"ERROR: {msg}\n\nThe Loader was created with its default channels.")
+
+		return ldr
+			
+
+	@err_catcher(name=__name__)
+	def updateImport(self, comp: Any, orig_toolUID: Any, toolData: Any) -> tuple[Any, ...]:
+		'''Update an existing Loader and compare its previous and new versions.
+
+		Args:
+			comp: Fusion composition.
+			orig_toolUID: UID of the existing Loader.
+			toolData: New media data.
+
+		Returns:
+			tuple: Version comparison result and message.
+		'''
+		#	Get original node data from database
+		origTool = Fus.getToolByUID(comp, orig_toolUID)
+		origToolData = Fus.getToolData(origTool)
+		
+		#	Make copy of original data
+		updateData = origToolData.copy()
+
+		#	Update data with new values
+		updateData["version"] = toolData["version"]
+		updateData["filepath"] = toolData["filepath"]
+		updateData["frame_start"] = toolData["frame_start"]
+		updateData["frame_end"] = toolData["frame_end"]
+		updateData["nodeName"] = Fus.makeLdrName(updateData, toolData)
+
+		#	Get original Loader
+		ldr = Fus.getToolByUID(comp, orig_toolUID)
+		#	Update Loader config
+		Fus.configureTool(ldr, updateData)
+
+		#	Get version compare message
+		compareRes, compareMsg = Helper.compareVersions(origToolData, toolData)
+
+		return compareRes, compareMsg
+
+
+	@err_catcher(name=__name__)
+	def createWireless(self, loaders: list[Any]) -> list[Any]:
+		'''Create and connect the wireless nodes associated with Loaders.
+
+		This uses an AutoDomain tool for the "IN" and a macro for the "OUT".
+
+		Args:
+			loaders: Source Prism Loader tools.
+
+		Returns:
+			list: For each Loader, the AutoDomain and macro tools, or None on failure.
+		'''
+
+		comp = self.getCurrentComp()
+		flow = comp.CurrentFrame.FlowView
+		results = [None] * len(loaders)
+		wirelessUIDs = [(Helper.createUUID(), Helper.createUUID()) for _ in loaders]
+
+		try:
+			settingPath = os.path.join(os.path.dirname(__file__), "..", "Tools", "Wireless_OUT.setting")
+			with open(settingPath, encoding="utf-8") as settingFile:
+				settingText = settingFile.read()
+
+			tools = {}
+			for inUID, outUID in wirelessUIDs:
+				#	Each macro needs uniquely named inner tools
+				innerName = f"CustomTool_{outUID}"
+				pasteSettings = bmd.readstring(settingText.replace("CustomTool1", innerName))
+				macro = pasteSettings["Tools"]["Wireless_OUT"]
+				macro["Tools"][f"{innerName}_1"]["Inputs"]["Image1"] = {
+					"__ctor": "Input", "SourceOp": "PrismIN_" + inUID, "Source": "Output"}
+				tools["PrismIN_" + inUID] = {"__ctor": "AutoDomain"}
+				tools["PrismOUT_" + outUID] = macro
+
+			pasteSettings["Tools"] = tools
+			pasteSettings.pop("ActiveTool", None)
+
+			flow.Select()
+			if not comp.Paste(pasteSettings):
+				logger.warning("ERROR: Unable to paste Wireless tools")
+
+		except Exception as e:
+			logger.warning(f"ERROR:  Could not create wireless tools:\n{e}")
+
+		lastOUT = None
+		for index, (ldr, (inUID, outUID)) in enumerate(zip(loaders, wirelessUIDs)):
+			wireless_IN = comp.FindTool("PrismIN_" + inUID)
+			wireless_OUT = comp.FindTool("PrismOUT_" + outUID)
+
+			results[index] = self.setupWireless(comp, ldr, wireless_IN, wireless_OUT, inUID, outUID)
+			if results[index]:
+				lastOUT = wireless_OUT
+
+		#	Select the last wireless out
+		flow.Select()
+		if lastOUT:
+			comp.SetActiveTool(lastOUT)
+
+		return results
+
+
+	@err_catcher(name=__name__)
+	def setupWireless(self, comp: Any, ldr: Any, wireless_IN: Any, wireless_OUT: Any,
+					  wirelessInUID: str, wirelessOutUID: str) -> Optional[tuple[Any, Any]]:
+		'''Connect a pasted wireless pair to its Loader and add the Prism data.
+
+		Args:
+			comp: Fusion composition.
+			ldr: Source Prism Loader.
+			wireless_IN: Pasted AutoDomain tool.
+			wireless_OUT: Pasted Wireless OUT macro.
+			wirelessInUID (str): Prism UID for the AutoDomain.
+			wirelessOutUID (str): Prism UID for the macro.
+
+		Returns:
+			tuple or None: AutoDomain and macro tools, or None on failure.
+			Both tools are removed on failure.
+		'''
+		success = False
+		
+		try:
+			if not wireless_IN or not wireless_OUT:
+				logger.warning("ERROR: Unable to create Wireless tools")
+				return None
+
+			ldrData = Fus.getToolData(ldr)
+			baseName = Fus.makeWirelessName(ldrData)
+			if not baseName:
+				logger.warning(f"ERROR: Unable to determine wireless name for Loader: {ldr.Name}")
+				return None
+
+			if (wireless_OUT.GetAttrs("TOOLS_RegID") != "MacroOperator"
+					or not wireless_OUT.FindMainOutput(1)
+					or wireless_OUT.GetInput("HideInputs") != 1):
+				logger.warning("ERROR: Wireless OUT macro is missing its output or hidden-input setting")
+				return None
+
+			source = wireless_OUT.FindMainInput(1).GetConnectedOutput()
+			if not source or source.GetTool().Name != wireless_IN.Name:
+				logger.warning("ERROR: AutoDomain is not connected to Wireless OUT macro")
+				return None
+
+			if not Fus.connectTools(ldr, wireless_IN):
+				logger.warning("ERROR: Unable to connect Loader to AutoDomain")
+				return None
+
+			#	Match the default orange from the original pasted tools.
+			color = {"R": 0.92156862745098, "G": 0.431372549019608, "B": 0}
+			wireless_IN.TileColor = color
+			wireless_OUT.TileColor = color
+			wireless_IN_name = baseName + '_IN'
+			wireless_OUT_name = baseName + '_OUT'
+
+			#	Temporarily Set Positions of Tools
+			Fus.setToolPosRelative(comp, wireless_IN, ldr, 1.5)
+			Fus.setToolPosRelative(comp, wireless_OUT, wireless_IN, 1.5)
+			
+			#	Get Loader's Original Data
+			lData = ldrData.copy()
+
+			#	List of Keys that are not needed in the Wireless Tools
+			keysToDelete = ["nodeName",
+							"version",
+							"filepath",
+							"extension",
+							"fuseFormat",
+							"frame_start",
+							"frame_end",
+							"connectedNodes"]
+			
+			#	Make Generic Wireless Data using Loader Data deleting the keys
+			wData = {key: value for key, value in lData.items() if key not in keysToDelete}
+
+			#	Make Wireless_In data
+			w_inData = wData.copy()
+			#	Add the Wireless_In UID to its Data
+			w_inData["toolUID"] = wirelessInUID
+			w_inData["nodeName"] = wireless_IN_name
+			#	Add Data to the Database
+			Fus.configureTool(wireless_IN, w_inData)
+
+			#	Make Wireless_Out data
+			w_outData = wData.copy()
+			#	Add the Wireless_Out UID to its Data
+			w_outData["toolUID"] = wirelessOutUID
+			w_outData["nodeName"] = wireless_OUT_name
+			#	Add Data to the Database
+			Fus.configureTool(wireless_OUT, w_outData)
+
+			#	Add Wireless Nodes to Loader's Data
+			lData["connectedNodes"] = {"wireless_IN": wirelessInUID,
+											"wireless_OUT": wirelessOutUID}
+			Fus.addToolData(ldr, lData)
+
+			logger.debug(f"Created Wireless nodes for: {ldr.Name}")
+			success = True
+			return wireless_IN, wireless_OUT
+
+		except Exception as e:
+			logger.warning(f"ERROR:  Could not add wireless nodes:\n{e}")
+		finally:
+			if not success:
+				for tool in (wireless_OUT, wireless_IN):
+					if tool:
+						try:
+							tool.Delete()
+						except Exception as cleanupError:
+							logger.warning(f"ERROR: Could not remove incomplete wireless tool:\n{cleanupError}")
+
+
+	@err_catcher(name=__name__)
+	def get_all_items(self, tree_widget: Any) -> Any:
+		'''Return all items and descendants in a tree widget.
+
+		Args:
+			tree_widget: Tree widget to traverse.
+		'''
+
+		def recurse_items(parent: Any) -> Any:
+			'''Return all descendants of a tree item.'''
+			items = []
+			for i in range(parent.childCount()):
+				child = parent.child(i)
+				items.append(child)
+				items.extend(recurse_items(child))
+			return items
+
+		all_items = []
+		for i in range(tree_widget.topLevelItemCount()):
+			top_item = tree_widget.topLevelItem(i)
+			all_items.append(top_item)
+			all_items.extend(recurse_items(top_item))
+		return all_items
+
+
+	@err_catcher(name=__name__)
+	def getImageStatesIDs(self)->list[Any]:
+		'''Return the UIDs of image import states in the State Manager.'''
+
+		sm = self.MP_stateManager
+		items = self.get_all_items(sm.tw_import)
+		imageImports:list = []
+		for item in items:
+			if item.ui.className == "Image_Import":
+				props = item.ui.getStateProps()
+				taskName = props["displayName"]
+				stateUID = item.ui.stateUID
+				imageImports.append(stateUID)
+		return imageImports
+	
+
+	@err_catcher(name=__name__)
+	def selectAllStateLoaders(self):
+		'''Select Fusion tools associated with all image import states.'''
+
+		#   Get Fusion objects
+		comp = self.getCurrentComp()
+		flow = comp.CurrentFrame.FlowView
+		#	All State iDs
+		imagestateuids:list = self.getImageStatesIDs()
+		allstatetools:list = []
+		#   All State Tool UIDS
+		for stateUID in imagestateuids:
+			stateTools = Fus.getToolsFromStateUIDs(comp, stateUID)
+			allstatetools += stateTools
+
+		#   Select each Tool
+		flow.Select()
+		for tool in allstatetools:
+			flow.Select(tool)
+
+
+	@err_catcher(name=__name__)
+	def sortLoaders(self, comp: Any, currentStateID: dict[str, Any]=None, getfeedback:bool=False, offset: float=1.5, flowThresh: int=100, toolThresh: int=3, horzGap: float=1.1, vertGap: int=1) -> Any:
+		'''Arrange Prism Loaders and their connected wireless tools in the flow.
+
+		Args:
+			comp: Fusion composition to sort.
+			currentStateID: Optional state UID not yet present in the manager.
+			getfeedback (bool): Show a completion popup.
+			offset (float): Offset below an unrelated reference Loader.
+			flowThresh (int): Horizontal distance limit for candidate Loaders.
+			toolThresh (int): Distance threshold for repositioning wireless output.
+			horzGap (float): Horizontal spacing between connected tools.
+			vertGap (int): Vertical spacing between Loaders.
+		'''
+
+		flow = comp.CurrentFrame.FlowView
+
+		posRefNode = Fus.findLeftmostUpperTool(comp, toolType="Loader")
+		if not posRefNode:
+			return self.core.popup("Nothing to Sort", severity="info")
+		
+		stateuids:list = self.getImageStatesIDs()
+		# In case the state object has not been created and can't be listed or queried.
+		if currentStateID and not currentStateID in stateuids:
+			stateuids.append(currentStateID)
+
+		#   Get the left-most and bottom-most Loader within a threshold.
+		leftmostpos, bottommostpos = Fus.getToolPosition(comp, posRefNode)
+
+		#   We get only the loaders within a threshold from the leftmost and who were created by prism.
+		try:
+			start=time.time()
+			loaders = [l for l in comp.GetToolList(False, "Loader").values()
+					if (
+						abs(Fus.getToolPosition(comp, l)[0] - leftmostpos) <= flowThresh
+						and l.GetData("Prism_UUID")
+						and l.GetData('Prism_ToolData')
+						and l.GetData('Prism_ToolData').get("stateUID") in stateuids
+						)
+						]
+			# We sort top to bottom to get the topmost position among these
+			loaderstop2bot = sorted(loaders, key=lambda ld: Fus.getToolPosition(comp, ld)[1])
+			
+		except:
+			logger.warning("ERROR: Cannot sort loaders - unable to resolve threshold in the flow")
+			return
+
+		# Create a mapping for UID priority
+		uid_index = {uid: index for index, uid in enumerate(stateuids)}
+
+		# Sort first by UID block using the index on the sorted function, then by name
+		# Sort primarily by the UID order (using its numeric rank from uid_index) If multiple entries share the same UID, sort alphabetically by name
+		sortedloaders = sorted(loaders, key=lambda ld: (uid_index[ld.GetData("Prism_ToolData").get("stateUID")], ld.Name.lower()))
+					
+		# if refNode is not part of nodes to sort we move the nodes down so they don't overlap it.
+		refInNodes = any(ldr.Name == posRefNode.Name for ldr in sortedloaders)
+
+		if len(sortedloaders) < 1:
+			return
+		# To check if a node is in a layer or if we've switched layers, we first store a refernce layer
+		# update it and compare it in each iteration.
+		lastLoaderLyr = sortedloaders[0].GetData("Prism_ToolData").get("mediaId")
+
+		try:
+			new_X = leftmostpos
+			new_Y = Fus.getToolPosition(comp, loaderstop2bot[0])[1]
+
+			if not refInNodes:
+				new_Y = bottommostpos + offset
+
+			#	Look up all tools once, as searching per UID is slow in large comps
+			toolMap = Fus.getPrismToolMap(comp)
+
+			for ldr in sortedloaders:
+				#   Get Loader data
+				ldrData = Fus.getToolData(ldr)
+				lyrNm = ldrData['mediaId']
+
+				#	Gets the connected tools if any
+				connectedTools = ldrData.get("connectedNodes", None)
+
+				if connectedTools:
+					# Gets the wireless nodes if available
+					inNode = toolMap.get(connectedTools.get("wireless_IN"))
+					outNode = toolMap.get(connectedTools.get("wireless_OUT"))
+				else:
+					inNode, outNode = None, None
+
+				# Get input object connected to Loader
+				nextToolInput = Fus.getInputsFromOutput(ldr)
+				nextTool = nextToolInput[0].GetTool() if nextToolInput else None
+				nextToolName = nextTool.Name if nextTool else None
+
+				# Get Wireless_IN position before moving (only if inNode exists)
+				inNodeOrigPos = Fus.getToolPosition(comp, inNode) if inNode else None
+
+				# Adjust vertical position for the Loader
+				if lyrNm != lastLoaderLyr:
+					new_Y += vertGap
+
+				# Set Loader position
+				Fus.setToolPosition(flow, ldr, new_X, new_Y)
+
+				# Only handle connections if there are connected tools
+				if inNode and nextTool:
+					if nextToolName != inNode.Name:
+						# Connect Loader to nextTool
+						Fus.connectTools(ldr, nextTool)
+						# Position nextTool to the right of the Loader
+						Fus.setToolPosRelative(comp, nextTool, ldr, horzGap)
+						# Connect nextTool to _IN
+						Fus.connectTools(nextTool, inNode)
+						# Position Wireless_IN to the right of the Loader
+						Fus.setToolPosRelative(comp, inNode, ldr, horzGap * 2)
+					else:
+						# Connect Loader to Wireless IN
+						Fus.connectTools(ldr, inNode)
+						# Position Wireless_IN to the right of the Loader
+						Fus.setToolPosRelative(comp, inNode, ldr, horzGap * 2)
+
+				if outNode and inNode:
+					# If _OUT and _IN are within toolThresh, position _OUT
+					if Fus.isToolNearTool(comp, outNode, refPos=inNodeOrigPos, thresh=toolThresh):
+						Fus.setToolPosRelative(comp, outNode, inNode, horzGap)
+
+				# Increment vertical position for next Loader
+				new_Y += vertGap
+				lastLoaderLyr = lyrNm
+			
+			logger.debug("Sorted Nodes")
+			
+			if getfeedback:
+				self.core.popup("Sorted!", severity="info")
+
+		except Exception as e:
+			logger.warning(f"ERROR: Failed to sort nodes:\n{e}")
+
+
+	@err_catcher(name=__name__)
+	def scanCompForNewLoaders(self, stateManager: 'StateManager'):
+		'''Create image import states for unassociated Prism Loaders.
+
+		Args:
+			stateManager: State Manager receiving the new states.
+		'''
+
+		comp = self.getCurrentComp()
+
+		if self.scanComp not in ["Auto", "Prompt"]:
+			logger.debug("Comp Scan is Disabled")
+			return
+
+		#	Read State Data from Comp
+		stateData_raw = Fus.sm_readStates(comp)
+		stateData_json = self.core.configs.readJson(data=stateData_raw)
+		stateData = stateData_json.get("states", []) if stateData_json else []
+
+		#	Collect existing stateUIDs
+		stateUIDs = {state["stateUID"] for state in stateData if "stateUID" in state}
+
+		#	Get all Prism Loaders
+		prismLoaders = Fus.getAllPrismTools(comp, category="import2d", toolType="Loader")
+
+		#	Group Missing Loaders by State UUID
+		groupedLoaders = defaultdict(list)
+		for tool in prismLoaders:
+			tData = Fus.getToolData(tool)
+			if not tData:
+				continue
+
+			stateUID = tData.get("stateUID")
+			if stateUID and stateUID not in stateUIDs:
+				groupedLoaders[stateUID].append((tool, tData))
+
+		#	Make Dict for Each State UUID
+		for stateUID, toolGroup in groupedLoaders.items():
+			toolItems = []
+			
+			for tool, tData in toolGroup:
+				toolItems.append({
+					"loader": tool,
+					"tData": tData
+				})
+
+			if not toolItems:
+				continue
+
+			#	Make Prism Context from Tool Data
+			orig_tData = toolItems[0]["tData"]
+			pData = Helper.convertToolDataToPrismData(orig_tData)
+
+			#	Make Settings Data
+			settings = {
+				"stateUID": stateUID,
+				"pData": pData,
+				"tools": toolItems
+			}
+
+
+			#	If Prompt Mode ask Question
+			if self.scanComp == "Prompt":
+
+				text = ("Fusion Loader(s) have been detected that are Not\n"
+						"Associated with an Import State in the State Manager.\n\n"
+						"Would you like to add an Import State for:\n\n\n"
+						f"    '{orig_tData['mediaId']}'")
+				
+				title = "Add Import State?"
+
+				result = self.core.popupQuestion(text, title=title)
+
+				#	Abort if not Yes
+				if result != "Yes":
+					return
+
+			#	Call to Add Import State with Settings Data
+			self.addImportState(stateManager, "Image_Import", useUi=False, settings=settings)
+
+
+
+
+	################################################
+	#                   IMPORT3D                   #
+	################################################
+
+
+	@err_catcher(name=__name__)
+	def importUSD(self, origin: Any, UUID: Any, toolData: Any, update: bool=False) -> Any:
+		'''Import or update a USD tool in an undo group.
+
+		Args:
+			origin: Import state.
+			UUID: State tool UID.
+			toolData: USD Loader configuration.
+			update (bool): Update an existing tool when available.
+
+		Returns:
+			The import result and whether the import proceeded.
+		'''
+
+		logger.debug("Importing USD tools", state_uid=UUID, update=update)
+		comp = self.getCurrentComp()
+		flow:FlowView_ = comp.CurrentFrame.FlowView
+
+		if self.sm_checkCorrectComp(comp):
+			with Helper.LOCK_UNDO_BLOCK(comp, "Import USD"):
+				flow.InsertBookmark("USD_Import")
+				result = self.wrapped_importUSD(origin, UUID, toolData, update)
+
+				bookmarks = flow.GetBookmarkList()
+				last_item = bookmarks.popitem()
+				flow.SetBookmarkList(bookmarks)
+
+		else:
+			logger.warning("ERROR: Unable to import USD")
+			return {"result": False, "doImport": False}
+
+		return result
+	
+	
+	@err_catcher(name=__name__)
+	def wrapped_importUSD(self, origin: Any, UUID: Any, toolData: Any, update: bool=False) -> dict[str, Any]:
+		'''Create or configure a USD Loader.
+
+		Args:
+			origin: Import state.
+			UUID: State tool UID.
+			toolData: USD Loader configuration.
+			update (bool): Update an existing tool when available.
+
+		Returns:
+			dict: Import result and whether the import proceeded.
+		'''
+		
+		comp = self.getCurrentComp()
+		importRes = False
+
+		#	Add new uLoader if not update or if the Tool is not in the Comp
+		if not update or not Fus.toolExists(comp, UUID):
+			try:
+				#	Add tool
+				uLdr = Fus.addTool(comp, "uLoader", toolData)
+
+				logger.debug(f"Imported USD object: {toolData['product']}")
+
+			except Exception as e:
+				logger.warning(f"ERROR: Unable to import USD object:\n{e}")
+				return {"result": False, "doImport": False}
+			
+			if uLdr:
+				importRes = True
+
+			#	Color Tool if Color Selected
+			if toolData['toolColor'] != "Clear Color":
+				#   Get rgb color from dict
+				colorRGB = self.fusionToolsColorsDict[toolData['toolColor']]
+				#   Color tool
+				self.colorTools([uLdr], colorRGB)
+		
+		#	Update uLoader
+		else:
+			try:
+				#	Get tool
+				tool = Fus.getToolByUID(comp, UUID)
+				#	 Update tool data
+				uLdr = Fus.configureTool(tool, toolData)
+
+				logger.debug(f"Updated uLoader: {toolData['toolName']}")
+				importRes = True
+
+			except Exception as e:
+				logger.warning(f"ERROR: Failed to update uLoader:\n{e}")
+
+			if uLdr:
+				importRes = True
+
+		return {"result": importRes, "doImport": importRes}
+	
+
+	@err_catcher(name=__name__)
+	def createUsdScene(self, origin: Any, UUID: Any):
+		'''Create a basic USD scene in a locked undo group.
+
+		Args:
+			origin: Import state.
+			UUID: UID of the imported USD tool.
+		'''
+
+		comp = self.getCurrentComp()
+		
+		if self.sm_checkCorrectComp(comp):
+			with Helper.LOCK_UNDO_BLOCK(comp, "Create USD Scene"):
+				self.wrapped_createUsdScene(origin, UUID, comp)
+
+		else:
+			logger.warning("ERROR: Unable to create USD scene")
+
+
+	@err_catcher(name=__name__)
+	def wrapped_createUsdScene(self, origin: Any, UUID: Any, comp: Any):
+		'''Create a basic USD scene for an imported tool.
+
+		Args:
+			origin: Import state.
+			UUID: UID of the imported USD tool.
+			comp: Composition supplied by the caller.
+		'''
+
+		try:
+			Fus3d.createUsdScene(self, origin, UUID)
+			logger.debug(f"Created USD Scene for {UUID}")
+
+		except Exception as e:
+			logger.warning(f"ERROR: Unable to create USD scene:\n{e}")
+
+
+
+	@err_catcher(name=__name__)
+	def createUsdMaterial(self, origin: Any, UUID: Any, texData: int, update: bool=False) -> Any:
+		'''Create or update a USD texture material in an undo group.
+
+		Args:
+			origin: Material import state.
+			UUID: Material state UID.
+			texData: Material and texture configuration.
+			update (bool): Update an existing material.
+
+		Returns:
+			The wrapped material import result.
+		'''
+
+		comp = self.getCurrentComp()
+		flow:FlowView_ = comp.CurrentFrame.FlowView
+
+		with Helper.LOCK_UNDO_BLOCK(comp, "Create USD Material", lock=False):
+			flow.InsertBookmark("USDmat_Import")
+			result = self.wrapped_createUsdMaterial(origin, UUID, texData, update)
+
+		return result
+
+
+	@err_catcher(name=__name__)
+	def wrapped_createUsdMaterial(self, origin: Any, UUID: Any, texData: int, update: bool) -> Any:
+		'''Create or update the shader and texture tools for a USD material.
+
+		Args:
+			origin: Material import state.
+			UUID: Material state UID.
+			texData: Material and texture configuration.
+			update (bool): Update an existing material.
+
+		Returns:
+			The material import result.
+		'''
+
+		comp = self.getCurrentComp()
+		flow = comp.CurrentFrame.FlowView
+
+																		#	TODO add more connection types
+																		#	TODO handle ARM type (AO, ROUGH, MET)
+																		#	It seems Fusion cannot manipulate uTextures
+		#	If Update, just toggle Tool bypass
+		if update:
+			try:
+				tool = Fus.getToolByUID(comp, UUID)
+				sData = Fus.getToolData(tool)
+				groupUID = sData["connectedNodes"]["Group"]
+				Fus.setPassThrough(comp, nodeUID=groupUID, passThrough=True)
+				Fus.setPassThrough(comp, nodeUID=groupUID, passThrough=False)
+
+				return {"result": True, "doImport": True}
+			except:
+				logger.warning("ERROR: Failed to update USD Material")
+				return {"result": False, "doImport": False}
+
+		#	Add uShader
+		try:
+			#	Configure Data
+			shdData = texData.copy()
+			del shdData["texFiles"]
+			shdData["toolName"] = f"{texData['toolName']}_uShader"
+			shdData["shaderName"] = texData["shaderName"]
+		
+			#	Get Positions to not mess up flow
+			lastClicked = Fus.findLastClickPosition(comp)
+			leftTool = Fus.findLeftmostLowerTool(comp, threshold=10)
+			left_x, left_y = Fus.getToolPosition(comp, leftTool)
+			temp_x = left_x - 20
+			temp_y = left_y - 20
+
+			#	Add uShader tool
+			uShader = Fus.addTool(comp, "uShader", shdData, temp_x, temp_y)
+			logger.debug(f"Added uShader: {shdData['toolName']}")
+		
+		except Exception as e:
+			logger.warning(f"ERROR: Unable to add uShader to Comp:\n{e}")
+			return False
+
+		#	Handle textures
+		try:
+			connectedTexs = {}
+			for texture in texData["texFiles"]:
+				#	Create UIDs for each texture
+				toolUID = Helper.createUUID()
+				#	Configure texture data
+				texDict = {}
+				texDict["toolUID"] = toolUID
+				texDict["stateUID"] = texData["stateUID"]
+				texDict["toolName"] = f"{texData['toolName']}_{texture['map'].upper()}"
+				texDict["shaderName"] = texData["shaderName"]
+				texDict["texMap"] = texture["map"].upper()
+				texDict["uTexFilepath"] = texture["path"]				
+
+				#	Add uTexture
+				uTexture = Fus.addTool(comp, "uTexture", texDict, temp_x, temp_y)
+
+				if uTexture:
+					#	Add to Connected Textures Dict
+					connectedTexs[f"Tex_{texture['map'].upper()}"] = toolUID
+
+		except Exception as e:
+			logger.warning(f"ERROR: Unable to add uTextures to Comp:\n{e}")
+			return False
+
+		#	Add connected tools to uShader Data
+		updateDict = {"connectedNodes": connectedTexs}
+		Fus.updateToolData(uShader, updateDict)
+
+		#	Get tool for each UID
+		texTools = [tool for uid in connectedTexs.values() if (tool := Fus.getToolByUID(comp, uid))]
+		#	Stack uTextures and get the average position
+		xPos, yPos = Fus.stackToolsByList(comp, texTools, yoffset=0.6)
+		#	Moves uShader to the right of the stack
+		Fus.setToolPosition(flow, uShader, xPos+1, yPos)
+
+		logger.debug("Added uTextures to Comp")
+		
+		#	Make texture connections
+		for tool in texTools:
+			try:
+				#	Get tool data
+				toolData = Fus.getToolData(tool)
+
+				#	Get map type from data
+				mapType = (toolData.get("texMap", None)).lower()
+				#	Get uShader connection data from map type
+				connectionData = self.connectDict.get(mapType, None)
+				#	Extract input name and colorspace
+				mapInput = connectionData.get("input", None)
+
+				#	Connect the tool to the uShader using mapInput
+				uShader[mapInput] = tool
+
+				logger.debug(f"Connected {tool.Name} to uShader_{mapInput}")
+				
+			except:
+				logger.warning(f"ERROR: Failed to connect {tool.Name} to uShader.")
+
+		toolToColor = []
+
+		#	Make Group
+		try:
+			#	Make list of tools to add to group
+			groupTools = texTools
+			groupTools.append(uShader)
+			
+			#	Make group name
+			groupName = f"MAT_{texData['shaderName']}"
+
+			#	Create group
+			groupUID, newToolsUIDs = Fus.groupTools(comp,
+													self,
+													groupName,
+													groupTools,
+													outputTool=uShader,
+													pos=lastClicked)
+			
+			#	Make Group Data
+			groupData = {"groupName": texData['shaderName'],
+							"stateUID": texData["stateUID"],
+							"shaderName": texData["shaderName"],
+							"connectedNodes": newToolsUIDs}
+			
+
+			#	Get Group Tool
+			groupTool = Fus.getToolByUID(comp, groupUID)
+			toolToColor.append(groupTool)
+
+			#	Uodate Group and add to Database
+			Fus.configureTool(groupTool, groupData)
+
+			#	Add Group UID to uShader database record
+			updateDict["connectedNodes"]["Group"] = groupUID
+			Fus.updateToolData(uShader, updateDict)
+
+			logger.debug(f"Created shader group: {groupName}")
+
+		except Exception as e:
+			logger.warning("ERROR: Failed to create group")
+
+		#	Set the colorspace for textures
+		#	(have to do it at the end since it gets reset in the group creation)
+		if newToolsUIDs:
+			for uid in newToolsUIDs:
+				try:
+				#	Get tool data
+					tool = Fus.getToolByUID(comp, uid)
+					toolData = Fus.getToolData(tool)
+					toolToColor.append(tool)
+
+					#	Get map type from data
+					mapType = toolData.get("Prism_TexMap", None)
+					mapType = mapType.lower() if mapType is not None else None
+
+					if mapType:
+						#	Get colorspace from map type
+						connectionData = self.connectDict.get(mapType, None)
+						colorspace = connectionData.get("colorspace", None)
+
+						#	Change to Fusion integer
+						colorCode = 0
+						if colorspace == "sRGB":
+							colorCode = 1
+
+						#	Set the tools colorspace
+						tool["SourceColorSpace"] = colorCode
+
+						logger.debug(f"Configured SourceColorSpace for {tool.Name}")
+
+				except:
+					logger.warning(f"ERROR: Not able to set Source ColorSpace for {tool.Name}.")
+
+			#	Color Tools if Color Selected
+			if texData['toolColor'] != "Clear Color":
+				#   Get rgb color from dict
+				colorRGB = self.fusionToolsColorsDict[texData['toolColor']]
+				#   Color tool
+				self.colorTools(toolToColor, colorRGB)
+
+
+	@err_catcher(name=__name__)
+	def createUsdMatX(self, origin: Any, UUID: Any, texData: int, update: bool=False) -> Any:
+		'''Create or update a MaterialX tool in a locked undo group.
+
+		Args:
+			origin: Material import state.
+			UUID: Material state UID.
+			texData: MaterialX tool configuration.
+			update (bool): Update an existing tool.
+
+		Returns:
+			The wrapped MaterialX import result.
+		'''
+
+		comp = self.getCurrentComp()
+		flow:FlowView_ = comp.CurrentFrame.FlowView
+
+		with Helper.LOCK_UNDO_BLOCK(comp, "Import USD MaterialX"):
+			flow.InsertBookmark("USDmatX_Import")
+			result = self.wrapped_createUsdMatX(origin, UUID, texData, update)
+
+		return result
+
+
+	@err_catcher(name=__name__)
+	def wrapped_createUsdMatX(self, origin: Any, UUID: Any, matXData: int, update: bool) -> dict[str, Any]:
+		'''Create or configure and color a MaterialX tool.
+
+		Args:
+			origin: Material import state.
+			UUID: Material state UID.
+			matXData: MaterialX tool configuration.
+			update (bool): Update an existing tool.
+
+		Returns:
+			dict: Import result and whether the import proceeded.
+		'''
+
+		comp = self.getCurrentComp()
+		result = False
+
+		if not update:
+			try:
+				#	Add uMaterialX tool
+				uMaterialX = Fus.addTool(comp, "uMaterialX", matXData)
+			
+				if uMaterialX:
+					result = True
+					logger.debug(f"Created MaterialX ({matXData['shaderName']})")
+			except:
+				logger.warning("ERROR:  Failed to create MaterialX material")
+
+		else:
+			try:
+				tool = Fus.getToolByUID(comp, UUID)
+				uMaterialX = Fus.configureTool(tool, matXData)
+
+				if uMaterialX:
+					result = True
+					logger.debug(f"Updated MaterialX ({matXData['shaderName']})")
+			except:
+				logger.warning("ERROR: Failed to update MaterialX material")
+
+		#	Color Tools if Color Selected
+		if matXData['toolColor'] != "Clear Color":
+			#   Get rgb color from dict
+			colorRGB = self.fusionToolsColorsDict[matXData['toolColor']]
+            #   Color tool
+			self.colorTools([uMaterialX], colorRGB)
+
+		return {"result": result, "doImport": result}
+
+
+	@err_catcher(name=__name__)
+	def import3dObject(self, origin: Any, UUID: Any, toolData: Any, update: bool=False) -> Any:
+		'''Imports .fbx or .abc object into Comp.
+
+		Args:
+			origin: Object import state.
+			UUID: State tool UID.
+			toolData: Object Loader configuration.
+			update (bool): Update an existing tool.
+
+		Returns:
+			The object import result.
+		'''
+
+		comp = self.getCurrentComp()
+		flow:FlowView_ = comp.CurrentFrame.FlowView
+
+		if self.sm_checkCorrectComp(comp):
+			with Helper.LOCK_UNDO_BLOCK(comp, "Import 3D Object"):
+				flow.InsertBookmark("3dObject_Import")
+				result = self.wrapped_import3dObject(origin, UUID, toolData, comp=comp, update=update)
+		else:
+			logger.warning("ERROR: Unable to import 3d object")
+			return {"result": False, "doImport": False}
+
+		return result
+
+
+	@err_catcher(name=__name__)
+	def wrapped_import3dObject(self, origin: Any, UUID: Any, toolData: Any, comp: Any, update: bool=False) -> Any:
+		'''Create or configure an FBX or Alembic object Loader.
+
+		Args:
+			origin: Object import state.
+			UUID: State tool UID.
+			toolData: Object Loader configuration.
+			comp: Fusion composition.
+			update (bool): Update an existing tool.
+
+		Returns:
+			Import result data, or False for an unsupported format.
+		'''
+
+		importRes = False
+
+		format = toolData["format"]
+
+		#	Add new 3d Loader if not update or Tool is not in the Comp
+		if not update or not Fus.toolExists(comp, UUID):
+			try:
+				#	Add tooltype based on format
+				if format == ".fbx":
+					toolType = "SurfaceFBXMesh"
+				elif format == ".abc":
+					toolType = "SurfaceAlembicMesh"
+				else:
+					logger.warning(f"ERROR:  Format not supported: {format}")
+					self.core.popup(f"ERROR:  Format not supported: {format}")
+					return False
+
+				#	Add 3d Tool
+				ldr3d = Fus.addTool(comp, toolType, toolData)
+
+				logger.debug(f"Imported 3d object: {toolData['product']}")
+
+			except Exception as e:
+				logger.warning(f"ERROR: Unable to import 3d object:\n{e}")
+				return {"result": False, "doImport": False}
+			
+			if ldr3d:
+				importRes = True
+
+				#	Color Tools if Color Selected
+				if toolData['toolColor'] != "Clear Color":
+					#   Get rgb color from dict
+					colorRGB = self.fusionToolsColorsDict[toolData['toolColor']]
+					#   Color tool
+					self.colorTools([ldr3d], colorRGB)
+		
+		#	Update 3d Loader
+		else:
+			try:
+				#	Get tool
+				tool = Fus.getToolByUID(comp, UUID)
+				#	 Update tool data
+				ldr3d = Fus.configureTool(tool, toolData)
+
+				logger.debug(f"Updated Loader3d: {toolData['toolName']}")
+				importRes = True
+
+			except Exception as e:
+				logger.warning(f"ERROR: Failed to update Loader3d:\n{e}")
+
+			if ldr3d:
+				importRes = True
+
+		return {"result": importRes, "doImport": importRes}
+
+
+	@err_catcher(name=__name__)
+	def create3dScene(self, origin: Any, UUID: Any):
+		'''Creates simple 3d scene - adds merge3d and render3d.
+
+		Args:
+			origin: Object import state.
+			UUID: UID of the imported 3D tool.
+		'''
+
+		comp = self.getCurrentComp()
+		if self.sm_checkCorrectComp(comp):
+			with Helper.LOCK_UNDO_BLOCK(comp, "Create 3D Scene"):
+				self.wrapped_create3dScene(origin, UUID)
+		else:
+			logger.warning("ERROR: Unable to create 3d scene")
+
+	
+	@err_catcher(name=__name__)
+	def wrapped_create3dScene(self, origin: Any, UUID: Any):		
+		'''Create a basic 3D scene for an imported tool.
+
+		Args:
+			origin: Object import state.
+			UUID: UID of the imported 3D tool.
+		'''
+
+		try:
+			Fus3d.create3dScene(self, origin, UUID)
+			logger.debug(f"Created 3d Scene for {UUID}")
+
+		except Exception as e:
+			logger.warning(f"ERROR: Unable to create 3d scene:\n{e}")
+		
+
+	@err_catcher(name=__name__)
+	def importLegacy3D(self, origin:Legacy3D_ImportClass, UUID: Any, nodeData: Any, update: bool=False) -> Any:
+		'''Import a legacy 3D scene in a locked undo group.
+		Uses Fusion UI Menu to import FBX or ABC scene.
+
+		Args:
+			origin: Legacy 3D import state.
+			UUID: State UID.
+			nodeData: Scene import configuration.
+			update (bool): Update argument supplied by the state.
+
+		Returns:
+			The legacy import result.
+		'''
+
+		comp:Composition_ = self.getCurrentComp()
+		flow:FlowView_ = comp.CurrentFrame.FlowView
+
+		# Check that we are not importing in a comp different than the one we started the stateManager from
+		if self.sm_checkCorrectComp(comp):
+			with Helper.LOCK_UNDO_BLOCK(comp, "Import Legacy3D"):
+				flow.InsertBookmark("3dImportBM") # Save where the view is at the time of import.
+				result:dict[str, bool] = self.wrapped_importLegacy3D(origin, UUID, nodeData, update)
+		else:
+			logger.warning("ERROR: Unable to import 3D Scene")
+			return {"result": False, "doImport": False}
+
+		return result
+
+
+	@err_catcher(name=__name__)
+	def wrapped_importLegacy3D(self, origin:Legacy3D_ImportClass, UUID: Any, nodeData: Any, update: bool=False, doImport: bool=True) -> dict[str, Any]:
+		'''Import a legacy scene and register its associated Fusion tools.
+
+		Args:
+			origin: Legacy 3D import state.
+			UUID: State UID.
+			nodeData: Scene import configuration.
+			update (bool): Update argument supplied by the state.
+			doImport (bool): Import flag returned to the state.
+
+		Returns:
+			dict: Import result and whether the import proceeded.
+		'''
+
+		comp:Composition_ = self.getCurrentComp()
+		flow:FlowView_ = comp.CurrentFrame.FlowView
+
+		#	Add new 3D Scene
+		try:
+			#	Import file
+			fileName:tuple[str, str] = os.path.splitext(os.path.basename(nodeData["Filepath"]))
+			origin.setName = ""
+			result:bool = False
+			
+			# check if there is an active tool or selection.
+			# if not, get the last clicked pos.
+			atx, aty = Fus.getRefPosition(comp, flow)
+
+			#	Get Extension
+			format:str = fileName[1].lower()
+			nodeData["format"] = format
+			if not os.path.exists(nodeData["Filepath"]):
+				QMessageBox.warning(
+					origin.core.messageParent, "Warning", "File %s does not exists" % nodeData["Filepath"]
+				)
+				return {"result": False, "doImport": False}
+			else:
+				pass
+			
+			#	Get Extension
+			ext = fileName[1].lower()
+			#	Check if Image Format is supported
+			if ext not in self.legacyImportHandlers:
+				self.core.popup(f"Import format '{ext}' is not supported")
+				logger.warning(f"Import format '{ext}' is not supported")
+				return {"result": False, "doImport": doImport}
+
+			else:
+				# Do the importing
+				result = self.legacyImportHandlers[ext]["importFunction"](nodeData["Filepath"], origin)
+
+			# After import update the stateManager interface
+			if result:
+				initcoords:tuple = (atx, aty)
+				tools = Fus3d.createLegacy3DScene(origin, comp, flow, fileName, nodeData, UUID, initcoords)
+
+				#	Color Tools if Color Selected
+				if nodeData['toolColor'] != "Clear Color":
+					#   Get rgb color from dict
+					colorRGB = self.fusionToolsColorsDict[nodeData['toolColor']]
+					#   Color tool
+					self.colorTools(tools, colorRGB)
+
+				logger.debug(f"Imported Legacy3D Scene: {nodeData['product']}")
+
+			return {"result": result, "doImport": doImport}
+		
+		except Exception as e:
+			logger.warning(f"ERROR: Unable to import Legacy3D Scene:\n{e}")
+			return {"result": False, "doImport": False}
+
+
+	@err_catcher(name=__name__)
+	def importLegacyAbc(self, Filepath: str, origin: Any) -> Any:
+		'''Import a legacy Alembic scene through Fusion's importer.
+
+		Args:
+			Filepath (str): Alembic file path.
+			origin: Legacy import state.
+
+		Returns:
+			The importer result.
+		'''
+		result = Fus3d.importLegacyAbc(Filepath, self.fusion, origin)
+		return result
+
+
+	@err_catcher(name=__name__)
+	def importLegacyFbx(self, Filepath: str, origin: Any) -> Any:
+		'''Import a legacy FBX scene through Fusion's importer.
+
+		Args:
+			Filepath (str): FBX file path.
+			origin: Legacy import state.
+
+		Returns:
+			The importer result.
+		'''
+		result = Fus3d.importLegacyFbx(Filepath, self.fusion, origin)
+		return result
+
+
+
+	################################################
+	#                    RENDER                    #
+	################################################
+
+	@err_catcher(name=__name__)
+	def sm_render_startup(self, origin: Any):
+		'''Accept the render startup callback; no setup is implemented.
+
+		Args:
+			origin: Render state.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_render_getRenderLayer(self, origin: Any) -> Any:
+		'''Return the available render layers for a state.
+
+		Args:
+			origin: Render state.
+
+		Returns:
+			list: Currently empty render layer list.
+		'''
+		rlayerNames = []
+		return rlayerNames
+	
+
+	@err_catcher(name=__name__)
+	def sm_render_refreshPasses(self, origin: Any):
+		'''Accept the refresh-passes callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_render_openPasses(self, origin: Any, item: Any=None):
+		'''Accept the open-passes callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+			item: Optional selected pass item.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def removeAOV(self, aovName: str):
+		'''Accept an AOV removal request; removal is not implemented.
+
+		Args:
+			aovName (str): AOV name.
+		'''
+		pass
+	
+	@err_catcher(name=__name__)
+	def sm_render_preSubmit(self, origin: Any, rSettings: dict[str, Any]):
+		'''Accept the pre-submit callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+			rSettings (dict): Render settings.
+		'''
+		pass
+
+
+
+	@err_catcher(name=__name__)
+	def getMatchingStateDataFromUID(self, toolUID: str) -> Any:
+		'''Find saved state data by Fusion tool UID.
+
+		Args:
+			toolUID (str): UID to find in the saved state list.
+
+		Returns:
+			The matching state data, or None if no match exists.
+		'''
+
+		comp = self.getCurrentComp()
+		stateDataRaw = json.loads(self.sm_readStates(self))
+
+		# Iterate through the states to find the matching state dictionary
+		stateDetails = None
+		for stateData in stateDataRaw["states"]:
+			if stateData.get("toolUID") == toolUID:
+				stateDetails = stateData
+				logger.debug(f"State data found for: {Fus.getToolNameByUID(comp, toolUID)}")
+				return stateDetails
+
+		logger.warning(f"ERROR: No state details for:  {toolUID}")
+		return None
+
+
+	@err_catcher(name=__name__)
+	def isUsingMasterVersion(self) -> bool:
+		'''Check whether master version updates are enabled.
+
+		Returns:
+			bool: False if master updates are disabled; otherwise True.
+		'''
+
+		if not self.core.mediaProducts.getUseMaster():
+			return False
+
+		try:
+			masterAction = self.cb_master.currentText()
+			if masterAction == "Don't Update Master":
+				return False
+		except:
+			logger.debug("ERROR: Unable to retrieve Master selection from UI")
+
+		return True
+
+
+	@err_catcher(name=__name__)
+	def handleMasterVersion(self, outputName: str, masterAction: Optional[str]=None):
+		'''Executes local master update if required.
+
+		Args:
+			outputName (str): Render output path.
+			masterAction (str): Optional action; defaults to the UI selection.
+		'''
+
+		if not self.isUsingMasterVersion():
+			return
+
+		if not masterAction:
+			masterAction = self.cb_master.currentText()
+
+		if masterAction in ["Set as master", "Force Set as Master"]:
+			try:
+				self.core.mediaProducts.updateMasterVersion(outputName, mediaType="2drenders")
+				logger.debug(f"Updated Master for: {outputName}")
+			except Exception as e:
+				logger.warning(f"ERROR: Unable to Set as Master:\n{e}")
+
+		elif masterAction in ["Add to master", "Force Add to Master"]:
+			try:
+				self.core.mediaProducts.addToMasterVersion(outputName, mediaType="2drenders")
+				logger.debug(f"Updated Master for: {outputName}")
+			except Exception as e:
+				logger.warning(f"ERROR: Unable to Add to Master:\n{e}")
+
+
+	@err_catcher(name=__name__)
+	def saveMasterData(self, rSettings: dict[str, Any], stateData: dict[str, Any], outputPath: str):
+		'''Makes dict for later use in updating Master ver.
+
+		Args:
+			rSettings (dict): Render group settings and overrides.
+			stateData (dict): Render state properties.
+			outputPath (str): Render output path.
+		'''
+
+		if rSettings["masterOvr"]:
+			stateMasterData = [stateData["taskname"], rSettings["handleMaster"], outputPath]
+		else:
+			stateMasterData = [stateData["taskname"], stateData["masterVersion"], outputPath]
+
+		if stateMasterData[1] in ["Set as master", "Add to master", "Force Set as Master", "Force Add to Master"]:
+			self.masterData.append(stateMasterData)
+
+
+	@err_catcher(name=__name__)
+	def executeGroupMaster(self) -> bool:
+		'''Executes update Master for each state in dict.
+
+		Returns:
+			bool: True if the updates complete without an exception.
+		'''
+
+		try:
+			for stateData in self.masterData:
+				self.handleMasterVersion(stateData[2], stateData[1])
+			return True
+		except:
+			return False
+
+
+	@err_catcher(name=__name__)
+	def submitFarmGroupMaster(self, origin: Any, farmPlugin: Any, result: Any, details: Any) -> bool:
+		'''Submits python job to Farm for Master Update.
+
+		Args:
+			origin: Render group state.
+			farmPlugin: Farm plugin used for submission.
+			result: Render job submission result.
+			details: Submission details supplied by the caller.
+
+		Returns:
+			bool: True if applicable jobs were submitted successfully.
+		'''
+
+		#	Gets farm job info
+		try:
+			jobId = farmPlugin.getJobIdFromSubmitResult(result)
+		except:
+			logger.warning("ERROR: Unable to Submit Update Master to Farm")
+			return False
+
+		for stateData in self.masterData:
+			updateMaster = False
+			#	Appends job name
+			jobName = stateData[0] + "_updateMaster"
+			jobOutputFile = stateData[2].replace("\\", "/")
+			jobData = origin.stateManager.submittedDlJobData[jobId]
+
+			#	Generates code to be used in python job
+			code = """
+import sys
+
+root = \"%s\"
+sys.path.append(root + "/Scripts")
+
+import PrismCore
+pcore = PrismCore.create(prismArgs=["noUI", "loadProject"])
+path = r\"%s\"
+""" % (self.core.prismRoot, os.path.expandvars(jobOutputFile))
+
+			#	Uses core methods for update mastr
+			if stateData[1] in ["Set as master", "Force Set as Master"]:
+				updateMaster = True
+				code += "pcore.mediaProducts.updateMasterVersion(path, mediaType='2drenders')"
+
+			#	Uses core methods for update mastr
+			elif stateData[1] in ["Add to master", "Force Add to Master"]:
+				updateMaster = True
+				code += "pcore.mediaProducts.addToMasterVersion(path, mediaType='2drenders')"
+
+			if jobId:
+				masterDep = [jobId]
+			else:
+				masterDep = None
+
+			prio = os.getenv("PRISM_DEADLINE_MASTER_UPDATE_PRIO")
+			if prio:
+				prio = int(prio)
+			else:
+				prio = 80
+
+			#	Submits python job is applicable
+			if updateMaster:
+				try:
+					farmPlugin.submitPythonJob(
+						code=code,
+						jobName=jobName,
+						jobPrio=prio,
+						jobPool=jobData["jobInfos"]["Pool"],
+						jobSndPool=jobData["jobInfos"]["SecondaryPool"],
+						jobGroup=jobData["jobInfos"]["Group"],
+						jobTimeOut=jobData["jobInfos"]["TaskTimeoutMinutes"],
+						jobMachineLimit=jobData["jobInfos"]["MachineLimit"],
+						jobComment="Prism-Update_Master",
+						jobBatchName=jobData["jobInfos"].get("BatchName"),
+						frames="1",
+						suspended=jobData["jobInfos"].get("InitialStatus") == "Suspended",
+						jobDependencies=masterDep,
+						state=origin,
+						)
+					
+					logger.debug(f"Created Farm Master Update job for: {jobName}")
+					
+				except Exception as e:
+					logger.warning(f"ERROR: Unable to Submit Update Master to Farm:\n{e}")
+					return False
+				
+		return True
+	
+
+	@err_catcher(name=__name__)
+	def saveVersionList(self, outputPath: str, stateData: dict[str, Any]):
+		'''Queue output path and state data for version information creation.
+
+		Args:
+			outputPath (str): Output directory.
+			stateData (dict): Data to save for the output.
+		'''
+
+		sData = outputPath, stateData
+		self.versionData.append(sData)
+
+
+	@err_catcher(name=__name__)
+	def executeGroupVersioninfo(self, rSettings: dict[str, Any]) -> bool:
+		'''Executes versioninfo creation for each state in dict.
+
+		Args:
+			rSettings (dict): Render group settings and overrides.
+
+		Returns:
+			bool: False if a version information file cannot be saved.
+		'''
+
+		for state in self.versionData:
+			try:
+				filepath = state[0]
+				stateData = state[1].copy()
+
+				#	Overrides messages
+				renderOverrides = []
+				if rSettings.get("renderAsPrevVer"):
+					renderOverrides.append("Render as Prevous Version Enabled")
+				if rSettings.get("frameOvr"):
+					frameStr = f"{rSettings['frame_start']} - {rSettings['frame_end']}"
+					renderOverrides.append(f"Frame Range Override: {frameStr}")
+				if rSettings.get("masterOvr"):
+					renderOverrides.append(f"Update Master Override: {rSettings['handleMaster']}")
+				if rSettings.get("scalingOvr"):
+					renderOverrides.append(f"Scaling Override: {rSettings['render_Scale']}")
+				if rSettings.get("hiQualOvr"):
+					renderOverrides.append(f"Quality Override: {rSettings['render_HQ']}")
+				if rSettings.get("blurOvr"):
+					renderOverrides.append(f"Motion Blur Override: {rSettings['render_Blur']}")
+
+				#	Add Group Override Messages to Version Info Data
+				if len(renderOverrides) > 0:
+					stateData["Render Group Overrides"] = renderOverrides
+
+				#	Create Version Info
+				self.core.saveVersionInfo(filepath, details=stateData)
+				logger.debug(f"Created VersionInfo for: {filepath}")
+
+			except:
+				logger.warning(f"ERROR: Unable to generate VersionInfo file for: {filepath}")
+				return False
+			
+		return True
+
+
+	@err_catcher(name=__name__)
+	def saveOrigCompSettings(self, comp: Any) -> Any:
+		'''Saves original comp settings.
+
+		Args:
+			comp: Fusion composition.
+
+		Returns:
+			The saved settings dictionary, or None on failure.
+		'''
+
+		try:
+			cData = {}
+			cData["orig_frameRange"] = self.getFrameRange(self)
+			cData["orig_currentFrame"] = comp.CurrentTime
+			cData["orig_rezX"], cData["orig_rezY"] = self.getResolution()
+			cData["orig_HQ"] = comp.GetAttrs()["COMPB_HiQ"]
+			cData["orig_MB"] = comp.GetAttrs()["COMPB_MotionBlur"]
+			cData["orig_Proxy"] = comp.GetAttrs()["COMPB_Proxy"]
+
+			return cData
+		
+		except Exception as e:
+			logger.warning(f"ERROR: Unable to save original Comp settings:\n{e}")
+			return None
+	
+
+	@err_catcher(name=__name__)
+	def loadOrigCompSettings(self, comp: Any, cData: Any):
+		'''Restore composition settings captured before rendering.
+
+		Args:
+			comp: Fusion composition.
+			cData: Saved composition settings.
+		'''
+
+		try:
+			origFrameStart, origFrameEnd = cData["orig_frameRange"]
+			self.setFrameRange(self, origFrameStart, origFrameEnd)
+			comp.CurrentTime = cData["orig_currentFrame"]
+			self.setResolution(cData["orig_rezX"], cData["orig_rezY"])
+			comp.SetAttrs({"COMPB_HiQ": cData["orig_HQ"]})
+			comp.SetAttrs({"COMPB_MotionBlur": cData["orig_MB"]})
+			comp.SetAttrs({"COMPB_Proxy": cData["orig_Proxy"]})
+		
+		except Exception as e:
+			logger.warning(f"ERROR: Unable to set original settings to Comp:\n{e}")
+
+
+	@err_catcher(name=__name__)
+	def setCompOverrides(self, comp: Any, rSettings: dict[str, Any]):
+		'''Changes comp settings based on RenderGroup overrides if applicable.
+
+		Args:
+			comp: Fusion composition supplied by the caller.
+			rSettings (dict): Render group settings and overrides.
+		'''
+
+		if "frameOvr" in rSettings and rSettings["frameOvr"]:
+			self.setFrameRange(self, rSettings["frame_start"], rSettings["frame_end"])
+
+		#	Temp adjust comp rez if scale override is above 100%
+		scaleOvrType, scaleOvrCode = self.getScaleOverride(rSettings)
+		if scaleOvrType == "scale":
+			orig_rezX, orig_rezY = self.getResolution()
+			renderRezX = orig_rezX * scaleOvrCode
+			renderRezY = orig_rezY * scaleOvrCode
+			self.setResolution(renderRezX, renderRezY)
+
+
+	@err_catcher(name=__name__)
+	def addScaletool(self, comp: Any, sv: Any, scaleOvrCode: Any):
+		'''Adds a Scale tool if the Scale override is used by the RenderGroup.
+
+		Args:
+			comp: Fusion composition.
+			sv: Saver receiving the scaled input.
+			scaleOvrCode: Scale factor.
+		'''
+
+		try:
+			if sv:
+				#	Add a Scale tool
+				scaleTool = Fus.addTool(comp, "Scale", autoConnect=0)
+				#	Add tool to temp list for later deletion
+				self.tempScaleTools.append(scaleTool)
+				#	Set Scale Sizing
+				scaleTool.SetInput("XSize", scaleOvrCode)
+
+				# Rewire the connections
+				prev_input = Fus.getToolBefore(sv)
+				if prev_input:
+					Fus.connectTools(prev_input, scaleTool)
+					Fus.connectTools(scaleTool, sv)
+				else:
+					logger.debug(f"No input found connected to {sv.Name}.")
+		
+		except Exception as e:
+			logger.warning(f"ERROR: Could not add Scale tool: {e}")
+
+
+	@err_catcher(name=__name__)
+	def deleteTempScaleTools(self):
+		'''Delete the temporary Scale tools created for rendering.'''
+
+		for tool in self.tempScaleTools:
+			try:
+				tool.Delete()
+			except:
+				logger.warning(f"ERROR: Unable to delete temporary Scale tool {tool}")
+
+
+	@err_catcher(name=__name__)
+	def configureRenderComp(self, origin: Any, comp: Any, rSettings: dict[str, Any]):
+		'''Configures all the settings and paths for each state of the RenderGroup.
+
+		Args:
+			origin: Render group state.
+			comp: Fusion composition to configure.
+			rSettings (dict): Group render settings.
+		'''
+
+		self.origSaverList = {}
+		self.masterData = []
+		self.versionData = []
+		self.tempScaleTools = []
+
+		context = rSettings["context"]
+		
+		#	Capture orignal Comp settings for restore after render
+		self.origCompSettings = self.saveOrigCompSettings(comp)
+
+		#	Get ImageRender states to be rendered with the group
+		renderStates = rSettings["groupRenderStates"]
+
+		#   Save pass-through state of all savers
+		self.origSaverList = self.origSaverStates("save", comp, self.origSaverList)
+
+		#	Configure Comp with overrides from RenderGroup
+		self.setCompOverrides(comp, rSettings)
+
+		for toolUID in renderStates:
+			#	Get State data from Comp
+			stateData = self.getMatchingStateDataFromUID(toolUID)
+			toolName = Fus.getToolNameByUID(comp, toolUID)
+
+			#	Exits if unable to get state data
+			if not stateData:
+				logger.warning(f"ERROR: Unable to configure RenderComp for {toolName}")
+
+			sv = Fus.getToolByUID(comp, toolUID)
+			Fus.setPassThrough(comp, toolUID=toolUID, passThrough=False)
+
+			#	Add Scale tool if scale override is above 100%
+			scaleOvrType, scaleOvrCode = self.getScaleOverride(rSettings)
+			if scaleOvrType == "scale":
+				self.addScaletool(comp, sv, scaleOvrCode)
+
+			#	Set frame padding format for Fusion
+			extension = stateData["outputFormat"]
+			#	Gets list of ext types that are still image formats
+			imageExts = [formatDict["extension"] for formatDict in self.outputFormats if formatDict["type"] == "image"]
+			if extension in imageExts:
+				#	Adds project padding to the name if it is a image sequence
+				framePadding = "0" * self.core.framePadding
+			else:
+				#	Adds empty string if a movie format
+				framePadding = ""
+
+			context["frame"] = framePadding
+
+			#	If Render as Previous Version enabled
+			if rSettings["renderAsPrevVer"]:
+				try:
+					#	Get project basepath from core
+					basePath = self.core.paths.getRenderProductBasePaths()[stateData["curoutputpath"]]
+
+					#	 Add info to context
+					stateData["mediaType"] = "2drenders"
+					stateData["project_path"] = basePath
+					stateData["identifier"] = stateData["taskname"]
+					context["mediaType"] = "2drenders"
+					#	Get highest existing render version to use for render
+					self.useVersion = self.core.mediaProducts.getHighestMediaVersion(context, getExisting=True)
+				except:
+					self.useVersion = None
+
+			#	If Render as Previous Version not enabled
+			else:
+				self.useVersion = None
+
+			#	 Handle Location override
+			if rSettings["locationOvr"]:
+				renderLoc = rSettings["render_Loc"]
+			else:
+				renderLoc = stateData["curoutputpath"]
+
+			try:
+				#	Get new render path from Core for each Saver
+				outputPathData = self.core.mediaProducts.generateMediaProductPath(
+					entity=context,
+					task=stateData["taskname"],
+					extension=stateData["outputFormat"],
+					framePadding=framePadding,
+					comment=origin.stateManager.publishComment,
+					version=self.useVersion if self.useVersion != "next" else None,
+					location=renderLoc,
+					singleFrame=False,
+					returnDetails=True,
+					mediaType="2drenders"
+					)
+				
+			except Exception as e:
+				logger.warning(f"ERROR: Unable to get output filepath:\n{e}")
+				return
+
+			#	Get version filepath for Saver
+			self.outputPath = outputPathData["path"]
+
+			#	Configure Saver with new filepath						#	TODO
+			toolData = {"toolName": toolName,
+						"filepath": self.outputPath,
+			   			"format": extension,
+						"fuseFormat": self.getFuseFormat(extension)}
+
+			self.configureRenderNode(toolUID, toolData)
+
+			stateData["comment"] = self.MP_stateManager.publishComment
+			renderDir = os.path.dirname(self.outputPath)
+			self.saveVersionList(renderDir, outputPathData)
+
+			#	Setup master version execution
+			self.saveMasterData(rSettings, stateData, self.outputPath)
+
+		logger.debug(f"Configured Render settings for comp: {comp.GetAttrs()['COMPS_Name']}")
+
+
+	@err_catcher(name=__name__)
+	def getHiQualOverride(self, rSettings: dict[str, Any]) -> Any:
+		'''Resolve the high-quality render override.
+
+		Args:
+			rSettings (dict): Render group settings.
+
+		Returns:
+			bool or None: Forced quality setting, or None without an override.
+		'''
+
+		if "hiQualOvr" in rSettings and rSettings["hiQualOvr"]:
+			tempHQ = rSettings["render_HQ"]
+			if tempHQ == "Force HiQ":
+				hiQCmd = True
+			if tempHQ == "Force LowQ":
+				hiQCmd = False
+		else:
+			hiQCmd = None
+
+		return hiQCmd
+	
+	
+	@err_catcher(name=__name__)
+	def getBlurOverride(self, rSettings: dict[str, Any]) -> Any:
+		'''Resolve the motion blur render override.
+
+		Args:
+			rSettings (dict): Render group settings.
+
+		Returns:
+			bool or None: Forced motion blur setting, or None without an override.
+		'''
+
+		if "blurOvr" in rSettings and rSettings["blurOvr"]:
+			tempBlur = rSettings["render_Blur"]
+			if tempBlur == "Force Use MB":
+				blurCmd = True
+			if tempBlur == "Force No MB":
+				blurCmd = False
+		else:
+			blurCmd = None
+
+		return blurCmd
+	
+	
+	@err_catcher(name=__name__)
+	def getScaleOverride(self, rSettings: dict[str, Any]) -> tuple[Any, ...]:
+		'''Returns scale type and scale code if scale override.
+
+		Args:
+			rSettings (dict): Render group settings.
+
+		Returns:
+			tuple: Proxy or scale type and value, or two None values.
+		'''
+
+		if not rSettings["scalingOvr"]:
+			return None, None
+		
+		if rSettings["render_Scale"] in ["Force Proxies Off",
+									   		"1/2 (proxy)",
+											"1/3 (proxy)",
+											"1/4 (proxy)"
+											]:
+	
+			match rSettings["render_Scale"]:
+				case "Force Proxies Off":
+					scaleCmd = 1
+				case "1/2 (proxy)":
+					scaleCmd = 2
+				case "1/3 (proxy)":
+					scaleCmd = 3
+				case "1/4 (proxy)":
+					scaleCmd = 4
+
+			return "proxy", scaleCmd
+		
+		elif rSettings["render_Scale"] in ["125 (scale)",
+									 		"150 (scale)",
+											"200 (scale)"
+											]:
+			
+			match rSettings["render_Scale"]:
+				case "125 (scale)":
+					scale = 1.25
+				case "150 (scale)":
+					scale = 1.5
+				case "200 (scale)":
+					scale = 2
+
+			return "scale", scale
+		
+		else:
+			return None, None
+		
+
+	@err_catcher(name=__name__)
+	def makeRenderCmd(self, comp: Any, rSettings: dict[str, Any], group: bool=False) -> Any:
+		'''Build Fusion render arguments from the frame range and overrides.
+
+		Args:
+			comp: Fusion composition.
+			rSettings (dict): Render settings.
+			group (bool): Generate arguments for a group render.
+
+		Returns:
+			The render arguments dictionary, or an empty string on failure.
+		'''
+
+		try:
+			#	Gets appropriate framerange render command
+			renderCmd = self.getFrameRangeRenderCmd(comp, rSettings, group)
+
+			#	Uses Fusion proxy command for rez's less than 100%
+			scaleOvrType, scaleOvrCode = self.getScaleOverride(rSettings)
+			if scaleOvrType == "proxy":
+				renderCmd['SizeType'] = scaleOvrCode
+
+			#	Sets global comp HiQual setting
+			hiQualOvr = self.getHiQualOverride(rSettings)
+			if hiQualOvr is not None:
+				renderCmd['HiQ'] = hiQualOvr
+
+			#	Sets global comp MotionBlur setting
+			blurOvr = self.getBlurOverride(rSettings)
+			if blurOvr is not None:
+				renderCmd['MotionBlur'] = blurOvr
+
+			logger.debug(f"Generated Render command: {renderCmd}")
+			return renderCmd
+		
+		except:
+			return ""
+
+
+	@err_catcher(name=__name__)
 	def addRenderGroup(self, origin: 'StateManager'):
 		'''Create a RenderGroup state for the current composition.
 
@@ -5001,37 +4060,706 @@ path = r\"%s\"
 			origin.createState("RenderGroup")
 
 
-	##########################################
-	#                                        #
-	################# POPUPS #################
-	#                                        #
-	##########################################	
-		
+	@err_catcher(name=__name__)
+	def sm_render_startLocalRender(self, origin: Any, outputPathOnly: str, outputName: str, rSettings: dict[str, Any]) -> str:
+		'''Renders individual State Saver locally.
+
+		Args:
+			origin: Render state.
+			outputPathOnly: Whether to configure the path without rendering.
+			outputName (str): Output file path.
+			rSettings (dict): Render settings.
+
+		Returns:
+			str: Result or error message when the composition is valid.
+		'''
+
+		logger.debug("Starting local render", output=outputName, output_only=outputPathOnly)
+		comp = self.getCurrentComp()	
+		if self.sm_checkCorrectComp(comp):
+			self.tempScaleTools = []
+			origCompSettings = self.saveOrigCompSettings(comp)
+
+			toolUID = rSettings["toolUID"]
+
+			sv = Fus.getToolByUID(comp, toolUID)
+
+			if sv:
+				toolData = {"filepath": outputName,
+							"version": rSettings["version"],
+			   				"format": rSettings["format"],
+							"fuseFormat": rSettings["fuseFormat"]
+							}
+				
+				self.configureRenderNode(toolUID, toolData)
+				# sv.Clip = outputName
+
+				if not Fus.hasConnectedInput(sv):
+					return "Error (Render Node is not connected)"
+				
+			else:
+				return "Error (Render Node does not exist)"
+			
+			# Are we just setting the path and version into the render nodes or are we executing a local render?
+			if outputPathOnly:
+				return "Result=Success"
+
+			else:				
+				#	Add Scale tool if scale override is above 100%
+				scaleOvrType, scaleOvrCode = self.getScaleOverride(rSettings)
+				if scaleOvrType == "scale":
+					self.addScaletool(comp, sv, scaleOvrCode)
+
+				#	Gets render args from override settings
+				renderCmd = self.makeRenderCmd(comp, rSettings)
+
+				#	Renders with override args (and suppress Fusion Render Finished Popup)
+				comp.Render({**renderCmd, 'RenderFlags': 524288, 'Tool': sv, "Wait": True})
+				
+				#	Remove any temp Scale tools
+				self.deleteTempScaleTools()
+
+				#	Reset Comp settings to Original
+				self.loadOrigCompSettings(comp, origCompSettings)
+
+				if len(os.listdir(os.path.dirname(outputName))) > 0:
+					return "Result=Success"
+				else:
+					return "unknown error (files do not exist)"
+				
+
+	@err_catcher(name=__name__)
+	def sm_render_startLocalGroupRender(self, origin: Any, rSettings: dict[str, Any]) -> Any:
+		'''Executes a GroupRender on the local machine that allows multiple Savers to render simultaneously	.
+
+		Args:
+			origin: Render group state.
+			rSettings (dict): Group render settings.
+
+		Returns:
+			The wrapped group render result.
+		'''
+
+		comp = self.getCurrentComp()
+		with Helper.LOCK_UNDO_BLOCK(comp):
+			result = self.wrapped_render_startLocalGroupRender(origin, rSettings, comp)
+
+		return result
+
+
+	@err_catcher(name=__name__)
+	def wrapped_render_startLocalGroupRender(self, origin: Any, rSettings: dict[str, Any], comp: Any) -> Any:
+		'''Render group Savers, restore settings, and update output metadata.
+
+		Args:
+			origin: Render group state.
+			rSettings (dict): Group render settings.
+			comp: Fusion composition.
+
+		Returns:
+			A success message, an error tuple, or False for an invalid composition.
+		'''
+
+		#	Return if the Comps do not match
+		if not self.sm_checkCorrectComp(comp):
+			return False
+
+		try:
+
+			#	Setup comp settings and filepaths for render
+			self.configureRenderComp(origin, comp, rSettings)
+
+			#	Gets render args from override settings
+			renderCmd = self.makeRenderCmd(comp, rSettings, group=True)
+
+			#	Renders with override args (and suppress Fusion Render Finished Popup)
+			comp.Render({**renderCmd, 'RenderFlags': 524288, "Wait": True})
+
+			#	Remove any temp Scale tools
+			self.deleteTempScaleTools()
+
+			#	Reset Comp settings to Original
+			self.loadOrigCompSettings(comp, self.origCompSettings)
+
+			#	Reconfigure pass-through of Savers
+			self.origSaverStates("load", comp, self.origSaverList)
+
+			renderResult = True
+
+		except:
+			renderResult = False
+		finally:
+			pass
+
+		#	Create versionInfo file for each state
+		versionResult = self.executeGroupVersioninfo(rSettings)
+
+		#	Execute master version if applicable
+		masterResult = self.executeGroupMaster()
+
+		#	Returns result string back to Core for UI
+		#	Cannot figure out why there is a 'False' in the return string, but it is needed.
+		if renderResult and versionResult and masterResult:
+			logger.debug("Success: rendered Local GroupRender.")
+			return "Result=Success"
+		else:
+			if not renderResult:
+				logger.warning("Error (Local Group Render failed)")
+				return "Error (Local Group Render failed)", False
+			if not versionResult:
+				logger.warning("Error (Failed to create versionInfo)")
+				return "Error (Failed to create versionInfo)", False
+			if not masterResult:
+				logger.warning("Error (Failed to update Master)")
+				return "Error (Failed to update Master)", False
+
+
+	#######	  TEMPORILIY DISABLED TO USE ORIG FILENAME FOR FARM SUBMISSION   
+	#	Generates a temp file and dir for farm submission
 	# @err_catcher(name=__name__)
-	# def importPopup(self, text, title=None, buttons=None, icon=None, parent=None, checked=False):
-	# 	title = title or "Prism"
-	# 	buttons = buttons or ["Yes", "No"]
-	# 	parent = parent or getattr(self.core, "messageParent", None)
-
-	# 	dialog = ImageImportDialogue(text, title, buttons, parent)
-	# 	dialog.checkbox.setChecked(checked)
-	# 	result = dialog.exec_()
-
-	# 	# Check if dialog was accepted or rejected
-	# 	if result == QDialog.Accepted:
-	# 		# Return the clicked button text and the checkbox state
-	# 		return dialog.clicked_button_text, dialog.checkbox_checked
-	# 	else:
-	# 		# Handle the "X" case: Return None or default values
-	# 		return None, dialog.checkbox.isChecked()
+	# def getFarmTempFilepath(self, origFilepath):
+	# 	dirPath, fileName = os.path.split(origFilepath)
+	# 	baseName, ext = os.path.splitext(fileName)
 		
+	# 	# Modify the basename by adding "--TEMP"
+	# 	new_baseName = f"{baseName}--TEMP_FARM_FILE{ext}"
 
-	# @err_catcher(name=__name__)
-	# def updateMsgPopup(self, updateMsgList, parent=None):
-	# 	parent = parent or getattr(self.core, "messageParent", None)
+	# 	# Add the "TEMP" child directory to the path
+	# 	new_dirPath = os.path.join(dirPath, "TEMP_FARM")
+	# 	if not os.path.exists(new_dirPath):
+	# 		os.mkdir(new_dirPath)
 
-	# 	dialog = UpdateDialog(updateMsgList, parent)
-	# 	dialog.exec_()
+	# 	# Combine the new directory path with the modified filename
+	# 	new_filePath = os.path.join(new_dirPath, new_baseName)
+
+	# 	return new_filePath, new_dirPath
+	
+
+	@err_catcher(name=__name__)
+	def getFarmTempFilepath(self, origFilepath: str) -> tuple[Any, ...]:
+		'''Create the temporary farm directory and return the composition path.
+
+		Args:
+			origFilepath (str): Original composition file path.
+
+		Returns:
+			tuple: Temporary composition path and directory.
+		'''
+
+		dirPath, fileName = os.path.split(origFilepath)
+
+		#	Add the "TEMP" child directory to the path
+		new_dirPath = os.path.join(dirPath, "TEMP_FARM")
+		if not os.path.exists(new_dirPath):
+			os.mkdir(new_dirPath)
+
+		#	Combine the new directory path with the modified filename
+		new_filePath = os.path.join(new_dirPath, fileName)
+
+		return new_filePath, new_dirPath
+	
+
+	@err_catcher(name=__name__)
+	def setupFarmDetails(self, origin: Any, rSettings: dict[str, Any]) -> Any:
+		'''Build render group metadata for farm submission.
+
+		Args:
+			origin: Render group state.
+			rSettings (dict): Group render settings.
+
+		Returns:
+			dict: Farm submission context and version details.
+		'''
+
+		context = rSettings["context"]
+		details = context.copy()
+		
+		if "filename" in details:
+			del details["filename"]
+		if "extension" in details:
+			del details["extension"]
+
+		details["version"] = Helper.createUUID(simple=True)
+		details["sourceScene"] = self.tempFilePath
+		details["identifier"] = rSettings["groupName"]
+		details["comment"] = self.MP_stateManager.publishComment
+
+		self.className = "RenderGroup"
+
+		return details
+
+
+	@err_catcher(name=__name__)
+	def sm_render_startFarmGroupRender(self, origin: Any, farmPlugin: Any, rSettings: dict[str, Any]) -> Any:
+		'''Submits the temp comp file to the Farm plugin for rendering.
+
+		Args:
+			origin: Render group state.
+			farmPlugin: Farm plugin used for submission.
+			rSettings (dict): Group render settings.
+
+		Returns:
+			The wrapped submission result.
+		'''
+
+		logger.debug("Submitting render group to farm")
+		comp = self.getCurrentComp()
+		with Helper.LOCK_UNDO_BLOCK(comp):
+			result = self.wrapped_render_startFarmGroupRender(origin, farmPlugin, rSettings, comp)
+
+		return result
+
+
+	@err_catcher(name=__name__)
+	def wrapped_render_startFarmGroupRender(self, origin: Any, farmPlugin: Any, rSettings: dict[str, Any], comp: Any) -> Any:
+		'''Prepare and submit a group render, then restore composition settings.
+
+		Args:
+			origin: Render group state.
+			farmPlugin: Farm plugin used for submission.
+			rSettings (dict): Group render settings.
+			comp: Fusion composition.
+
+		Returns:
+			A success message, error tuple, or False for an invalid composition.
+		'''
+
+		#	Makes global for later use in versioninfo creation and master update
+		self.rSettings = rSettings
+
+		#	Return if the Comps do not match
+		if not self.sm_checkCorrectComp(comp):
+			return False
+		
+		try:
+			#	Setup comp settings and filepaths for render
+			self.configureRenderComp(origin, comp, rSettings)
+
+			#	Gets current filename
+			currFile = self.core.getCurrentFileName()
+			#	Gets temp filename
+			self.tempFilePath, tempDir = self.getFarmTempFilepath(currFile)
+			
+			#	Saves to temp comp
+			try:
+				saveTempResult = comp.Save(self.tempFilePath)
+				if saveTempResult:
+					logger.debug(f"Saved temp Comp for Farm submission to:\n{self.tempFilePath}")
+				else:
+					raise Exception
+			except:
+				logger.warning(f"ERROR: Failed to save temp Comp for Farm submission:\n{self.tempFilePath}")
+				return
+
+			farmDetails = self.setupFarmDetails(origin, rSettings)
+
+			if self.isUsingMasterVersion():
+				#	Checks if there are states that use update Master
+				if len(self.masterData) > 0:
+					executeMaster = True
+				else:
+					executeMaster = False
+				
+			else:
+				executeMaster = False
+
+			#	Submits to farm plugin
+			submitResult = farmPlugin.sm_render_submitJob(
+				origin,
+				self.outputPath,
+				None,
+				handleMaster=False,
+				details=farmDetails,
+				useBatch=executeMaster,
+				sceneDescription=False
+				)
+		except:
+			submitResult = False
+		
+		#	Deletes temp comp file
+		try:
+			shutil.rmtree(tempDir)
+		except:
+			logger.warning(f"Unable to remove temp directory:  {tempDir}")
+
+		#	Remove any temp Scale tools
+		self.deleteTempScaleTools()
+
+		#	Reset Comp settings to Original
+		self.loadOrigCompSettings(comp, self.origCompSettings)
+
+		#	Reconfigure pass-through of Savers
+		self.origSaverStates("load", comp, self.origSaverList)
+
+		#	Save the original settings to original file
+		comp.Save(currFile)
+
+		#	Create versionInfo file for each state
+		versionResult = self.executeGroupVersioninfo(rSettings)
+
+		#	Executes Farm update Master if applicable
+		if submitResult and executeMaster:
+			masterResult = self.submitFarmGroupMaster(origin, farmPlugin, submitResult, farmDetails)
+
+		#	Returns result string back to Core for UI
+		#	Cannot figure out why there is a 'False' in the return string, but it is needed.
+		if executeMaster:
+			if submitResult and versionResult and masterResult:
+				logger.debug("Farm submission sucessful")
+				return "Result=Success"
+			else:
+				if not submitResult:
+					logger.warning("Error (Failed to submitGroup Render to Farm)")
+					return "error (Failed to submitGroup Render to Farm)", False
+				if not versionResult:
+					logger.warning("Error (Failed to create versionInfo Farm job)")
+					return "error (Failed to create versionInfo Farm job)", False
+				if not masterResult:
+					logger.warning("Error (Failed to update Master Farm job)")
+					return "error (Failed to update Master Farm job)", False
+		else:
+			if submitResult and versionResult:
+				logger.debug("Farm submission sucessful")
+				return "Result=Success"
+			else:
+				if not submitResult:
+					logger.warning("Error (Failed to submitGroup Render to Farm)")
+					return "error (Failed to submitGroup Render to Farm)", False
+				if not versionResult:
+					logger.warning("Error (Failed to create versionInfo Farm job)")
+					return "error (Failed to create versionInfo Farm job)", False
+				
+
+	@err_catcher(name=__name__)
+	def create3DRenderNode(self, stateUID: str):
+		'''Create and connect Merge3D and Renderer3D tools for a state tool.
+
+		Args:
+			stateUID (str): UID of the imported scene tool.
+		'''
+
+		comp:Composition_ = self.getCurrentComp()
+		flow:FlowView_ = comp.CurrentFrame.FlowView
+		try:
+			scenetool = Fus.getToolByUID(comp, stateUID)
+			if scenetool:
+				x:float = 0.0
+				y:float = 0.0
+				x, y = flow.GetPosTable(scenetool).values()
+				mrg:Tool_ = comp.AddTool("Merge3D", x, y)
+				flow.SetPos(mrg, x+1.5, y)
+				ren:Tool_ = comp.AddTool("Renderer3D", x, y)
+				flow.SetPos(ren, x+3, y)
+
+				if scenetool.Name.startswith("ROOT_"):
+					product = scenetool.Name.split("ROOT_")[1]
+					mrg.SetAttrs({'TOOLS_Name' : "3DSceneMerge_" + product})
+					ren.SetAttrs({'TOOLS_Name' : "3DRender_" + product})
+				
+				mrg.ConnectInput("SceneInput1", scenetool)
+				ren.ConnectInput("SceneInput", mrg)
+
+				flow.Select()
+				flow.Select(mrg)
+				flow.Select(ren)
+				Fus.focusOnTool(comp, mrg, 1.0)
+
+		except Exception as e:
+			logger.warning(f"Error: {e} (Failed to create 3DScene correctly)")
+
+
+	@err_catcher(name=__name__)
+	def sm_view_FocusStateTool(self, stateUID: str):
+		'''Focus the flow view on a state tool, if it exists.
+
+		Args:
+			stateUID (str): UID of the tool to focus.
+		'''
+
+		comp:Composition_ = self.getCurrentComp()
+		focustool = Fus.getToolByUID(comp, stateUID)
+
+		if focustool:
+			Fus.focusOnTool(comp, focustool)
+		else:
+			self.core.popup("No state tool was found",  severity="info")
+
+
+	#	NOT USED HERE
+	@err_catcher(name=__name__)
+	def sm_render_undoRenderSettings(self, origin: Any, rSettings: dict[str, Any]):
+		'''Accept the render-settings restore callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+			rSettings (dict): Render settings.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_render_getDeadlineParams(self, origin: Any, dlParams: Any, homeDir: str):
+		'''Add Fusion plugin and render override settings to Deadline parameters.
+
+		Args:
+			origin: Render state.
+			dlParams: Deadline job and plugin parameter mapping to update.
+			homeDir (str): Directory used for submission files.
+		'''
+
+		#	Sets Deadling jobinfo arg file location
+		dlParams["jobInfoFile"] = os.path.join(homeDir, "temp", "fusion_submit_info.job")
+
+		dlParams["jobInfos"]["Plugin"] = "Fusion"
+
+		#	Uses StateManager comment for Deadline comment
+		try:
+			dlParams["jobInfos"]["Comment"] = self.MP_stateManager.publishComment
+		except:
+			dlParams["jobInfos"]["Comment"] = "Prism-Submission-Fusion_ImageRender"
+
+		#	Sets Deadling plugininfo arg file location
+		dlParams["pluginInfoFile"] = os.path.join(homeDir, "temp", "fusion_plugin_info.job")
+
+		dlParams["pluginInfos"]["Version"] = str(math.floor(self.getAppVersion(origin)))
+		dlParams["pluginInfos"]["OutputFile"] = dlParams["jobInfos"]["OutputFilename0"]
+
+		#	Uses Fusion proxy command for rez's less than 100%
+		scaleOvrType, scaleOvrCode = self.getScaleOverride(self.rSettings)
+		if scaleOvrType == "proxy":
+			dlParams["pluginInfos"]["Proxy"] = scaleOvrCode
+
+		hiQualOvr = self.getHiQualOverride(self.rSettings)
+		if hiQualOvr is not None:
+			dlParams["pluginInfos"]["HighQuality"] = hiQualOvr
+
+		blurOvr = self.getBlurOverride(self.rSettings)
+		if blurOvr is not None:
+			dlParams["pluginInfos"]["MotionBlur"] = blurOvr
+
+
+	@err_catcher(name=__name__)
+	def sm_render_managerChanged(self, origin: Any, isPandora: Any):
+		'''Accept the render manager change callback; no action is implemented.
+
+		Args:
+			origin: Render state.
+			isPandora: Whether the selected manager is Pandora.
+		'''
+		pass
+
+
+	@err_catcher(name=__name__)
+	def getCurrentRenderer(self, origin: Any) -> str:
+		'''Return the renderer label used by the integration.
+
+		Args:
+			origin: Render state.
+		'''
+		return "Renderer"
+	
+
+	@err_catcher(name=__name__)
+	def getCurrentSceneFiles(self, origin: Any) -> Any:
+		'''Return the current scene file in a list.
+
+		Args:
+			origin: State requesting the scene files.
+		'''
+
+		curFileName = self.core.getCurrentFileName()
+		scenefiles = [curFileName]
+		return scenefiles
+	
+
+	@err_catcher(name=__name__)
+	def sm_render_getRenderPasses(self, origin: Any) -> list[Any]:
+		'''Return available render passes for the state.
+
+		Args:
+			origin: Render state.
+
+		Returns:
+			list: Currently empty render pass list.
+		'''
+
+		return []
+	
+
+	@err_catcher(name=__name__)
+	def sm_render_addRenderPass(self, origin: Any, passName: str, steps: Any):
+		'''Accept a render pass request; adding passes is not implemented.
+
+		Args:
+			origin: Render state.
+			passName (str): Requested pass name.
+			steps: Available pass choices.
+		'''
+
+		pass
+
+
+	@err_catcher(name=__name__)
+	def sm_render_preExecute(self, origin: Any) -> Any:
+		'''Return integration warnings before a render state executes.
+
+		Args:
+			origin: Render state.
+
+		Returns:
+			list: Currently empty warning list.
+		'''
+
+		warnings = []
+		return warnings
+	
+
+	@err_catcher(name=__name__)
+	def getProgramVersion(self, origin: Any) -> str:
+		'''Return the integration's program version string.
+
+		Args:
+			origin: State requesting the version.
+		'''
+
+		return "1.0"
+	
+
+	@err_catcher(name=__name__)
+	def deleteNodes(self, stateUID: str):
+		'''Delete the legacy 3D tools belonging to a state in an undo group.
+
+		Args:
+			stateUID (str): UID of the state whose tools should be removed.
+		'''
+
+		comp:Composition_ = self.getCurrentComp()
+		with Helper.LOCK_UNDO_BLOCK(comp, "delete Legacy3D Nodes", lock=False):
+			Fus3d.deleteTools(comp, stateUID)
+
+
+
+	################################################
+	#              MEDIA BROWSER MENU              #
+	################################################
+	
+
+	@err_catcher(name=__name__)
+	def create_color_icon(self, color: Any, diameter: int=8) -> Any:
+		'''Creates colored icons for rcl task color menu.
+
+		Args:
+			color: Qt color used for the swatch.
+			diameter (int): Swatch width and height in pixels.
+
+		Returns:
+			The pixmap, or None if drawing fails.
+		'''
+
+		try:
+			# Create a QPixmap to draw the circle
+			pixmap = QPixmap(diameter, diameter)
+			pixmap.fill(QColor("transparent"))  # Transparent background
+			
+			# Draw the circle
+			painter = QPainter(pixmap)
+			painter.setRenderHint(QPainter.Antialiasing)
+			painter.setBrush(color)
+			painter.setPen(QColor("transparent"))  # No border
+			painter.drawEllipse(0, 0, diameter, diameter)
+			painter.end()
+			
+			return pixmap
+		except:
+			logger.warning("ERROR: Unable to create task color icon")
+			return None
+	
+
+	@err_catcher(name=__name__)
+	def selecttasknodes(self, nodeUIDs: Any):
+		'''Select the Fusion tools connected to the supplied task node UIDs.
+
+		Args:
+			nodeUIDs: UIDs used to find the connected tools.
+		'''
+
+		comp = self.getCurrentComp()
+		flow:FlowView_ = comp.CurrentFrame.FlowView
+		# deselect all nodes
+		flow.Select()
+
+		toolsToSelectUID = Fus.getConnectedNodes(comp, nodeUIDs)
+		
+		if not toolsToSelectUID:
+			logger.debug("There are not Loaders associated with this task.")
+			self.core.popup("There are no loaders for this task.", severity="info")
+			return
+				
+		#	Select all tools
+		for toolUID in toolsToSelectUID:
+			try:
+				if Fus.toolExists(comp, toolUID):
+					tool = Fus.getToolByUID(comp, toolUID)
+					flow.Select(tool, True)
+			except:
+				pass
+
+
+	@err_catcher(name=__name__)
+	def colorLegacy3DTaskNodes(self, stateUID: str, color: Any):
+		'''Apply or clear the tile color of a legacy 3D state's tools.
+
+		Args:
+			stateUID (str): UID identifying the state.
+			color: Fusion RGB color mapping.
+		'''
+
+		comp = self.getCurrentComp()
+		# in Legacy3d we give an empty list to the parameter with the stateIdinside as only param.
+		statenodesuids:list[str] = Fus3d.getStateNodesList(comp, stateUID)
+		toolsToColor:list[Tool_] = Fus3d.getToolsFromNodeList(comp, statenodesuids)
+
+		#	If the RGB is the Clear Color code
+		for tool in toolsToColor:
+			try:
+				if color['R'] == 0.000011 and color['G'] == 0.000011 and color['B'] == 0.000011:
+					tool.TileColor = None
+				else:
+					tool.TileColor = color
+					logger.debug(f"Set color of tool: {tool.Name}")
+			except:
+				logger.warning(f"ERROR: Cannot set color of tool: {tool.Name}.")
+
+
+	@err_catcher(name=__name__)
+	def colorTools(self, toolsToColor: list[Any], color: Any):
+		'''Apply or clear the tile color of one or more Fusion tools.
+
+		Args:
+			toolsToColor: Tool or list of tools to color.
+			color: Fusion RGB color mapping.
+		'''
+
+		comp = self.getCurrentComp()
+
+		#	Handle if Passed Single Tool
+		if not isinstance(toolsToColor, list):
+			toolsToColor = [toolsToColor]
+
+		for tool in toolsToColor:
+			#	If the RGB is the Clear Color code
+			if color['R'] == 0.000011 and color['G'] == 0.000011 and color['B'] == 0.000011:
+				try:
+					tool.TileColor = None
+				except:
+					logger.warning(f"ERROR: Unable to clear the color of the Loader: {tool}.")
+			else:
+				try:
+					tool.TileColor = color
+					logger.debug(f"Set color of tool: {tool}")
+				except:
+					logger.warning(f"ERROR: Cannot set color of tool: {tool}")
+		
 
 
 		
@@ -5171,6 +4899,7 @@ path = r\"%s\"
 			listType (str): Optional import or export list type.
 			useSelection (bool): Use the selected folder as the parent.
 		'''
+
 		logger.debug("Loading patched function: 'showStateMenu'")
 		
 		comp = self.getCurrentComp()
@@ -5201,6 +4930,7 @@ path = r\"%s\"
 	@err_catcher(name=__name__)
 	def pasteStates(self):
 		'''Load copied states from the clipboard into the current State Manager.'''
+
 		logger.debug("Loading patched function: 'showStateMenu'")
 		
 		comp = self.getCurrentComp()
@@ -5256,47 +4986,6 @@ path = r\"%s\"
 			del context["user"]
 
 		return context
-
-
-	# @err_catcher(name=__name__)
-	# def preDelete(
-	# 	self,
-	# 	item=None,
-	# 	baseText="Do you also want to delete the connected objects?\n\n",
-	# 	):
-		
-	# 	logger.debug("Loading patched function: 'preDelete'")
-
-	# 	state = self.MP_importState
-	# 	if len(state.nodes) <= 0 or state.stateMode == "ApplyCache":
-	# 		return
-	# 	message = baseText
-	# 	validNodes = [
-	# 		x for x in state.nodes if self.core.appPlugin.isNodeValid(state, x)
-	# 	]
-	# 	if validNodes:
-	# 		for idx, val in enumerate(validNodes):
-	# 			if idx > 5:
-	# 				message += "..."
-	# 				break
-	# 			else:
-	# 				message += self.core.appPlugin.getObjectNodeNameByTool(state, val) + "\n"
-
-	# 		if not self.core.uiAvailable:
-	# 			action = 0
-	# 			print("delete objects:\n\n%s" % message)											#	TODO
-	# 		else:
-	# 			msg = QMessageBox(
-	# 				QMessageBox.Question, "Delete state", message, QMessageBox.No
-	# 			)
-	# 			msg.addButton("Yes", QMessageBox.YesRole)
-	# 			msg.setParent(self.core.messageParent, Qt.Window)
-	# 			action = msg.exec_()
-	# 			clicked_button = msg.clickedButton()
-	# 			result = clicked_button.text()
-	# 		# if action == 2:
-	# 		if result == "Yes":
-	# 			self.core.appPlugin.deleteNodes(state, validNodes)
 
 
 	#	These two functions edited take into account the dynamic padding,
@@ -5398,17 +5087,6 @@ path = r\"%s\"
 			sourceData.append([filePath, firstFrame, lastFrame])
 
 		return sourceData
-
-
-	#	This intercepts the mediaBrowser object and adds a custom internal callback
-	# @err_catcher(name=__name__)
-	# def updateTasks(self, *args, **kwargs):
-	# 	logger.debug("Loading patched function: 'mediaBrowser.updateTasks'")
-
-	# 	mediabrowser = self.MP_mediaBrowser
-
-	# 	self.core.plugins.callUnpatchedFunction(mediabrowser.updateTasks, *args, **kwargs)
-	# 	self.onMediaBrowserTaskUpdate(mediabrowser)
 
 
 	#	This imports shotcams as a legacy
@@ -5557,83 +5235,3 @@ class ImageImportDialogue(QDialog):
 		self.clicked_button_text = self.button_map[button]
 		self.accept()  # Close the dialog
 
-
-# #	Popup for update message
-# class UpdateDialog(QDialog):
-#     def __init__(self, updateMsgList, parent=None):
-#         super().__init__(parent)
-#         self.setWindowTitle("Update Information")
-
-#         layout = QVBoxLayout()
-
-#         #	Add the "Updates" header at the top
-#         header_label = QLabel("Updates:")
-#         header_font = QFont()
-#         header_font.setBold(True)
-#         header_label.setFont(header_font)
-#         layout.addWidget(header_label)
-
-#         #	Create the table
-#         self.table = QTableWidget()
-#         self.table.setRowCount(len(updateMsgList))
-#         self.table.setColumnCount(2)
-
-#         #	Hide table lines and numbers
-#         self.table.verticalHeader().setVisible(False)
-#         self.table.horizontalHeader().setVisible(False)
-#         self.table.setShowGrid(False)
-
-#         #	Reduce the space between cells
-#         self.table.setContentsMargins(0, 0, 0, 0)
-#         self.table.setStyleSheet("QTableWidget::item { padding: 0px; }")
-
-#         #	Get the width of the longest text in the first column
-#         font_metrics = QFontMetrics(self.font())
-#         maxWidth_firstCol = 0
-#         maxWidth_secondCol = 0
-
-#         for rowData in updateMsgList:
-#             #	First column
-#             textFirst = str(rowData[0])
-#             textWidth_first = font_metrics.horizontalAdvance(textFirst)
-#             if textWidth_first > maxWidth_firstCol:
-#                 maxWidth_firstCol = textWidth_first
-
-#             #	Second column
-#             textSecond = str(rowData[1])
-#             textWidth_second = font_metrics.horizontalAdvance(textSecond)
-#             if textWidth_second > maxWidth_secondCol:
-#                 maxWidth_secondCol = textWidth_second
-
-#         #	Add margin for both columns
-#         firstColumn_width = maxWidth_firstCol + 20
-#         secondColumn_width = maxWidth_secondCol + 20
-
-#         #	Populate the table with data
-#         for rowIndex, rowData in enumerate(updateMsgList):
-#             for colIndex, cellData in enumerate(rowData):
-#                 item = QTableWidgetItem(str(cellData))
-#                 item.setFlags(Qt.NoItemFlags)
-#                 self.table.setItem(rowIndex, colIndex, item)
-
-#         #	Set column widths
-#         self.table.setColumnWidth(0, firstColumn_width)
-#         self.table.setColumnWidth(1, secondColumn_width)
-
-#         #	Last column stretches
-#         self.table.horizontalHeader().setStretchLastSection(False)
-
-#         #	Add the table
-#         layout.addWidget(self.table)
-
-#         # Add a close button
-#         b_close = QPushButton("Close")
-#         b_close.clicked.connect(self.close)
-#         layout.addWidget(b_close)
-
-#         # Set the dialog layout
-#         self.setLayout(layout)
-
-#         # Adjust the window width to match the table content
-#         totalTable_width = firstColumn_width + secondColumn_width + 50
-#         self.resize(totalTable_width, self.table.verticalHeader().length() + 100)

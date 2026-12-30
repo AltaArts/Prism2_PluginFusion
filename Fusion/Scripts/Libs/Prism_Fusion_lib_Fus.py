@@ -761,21 +761,45 @@ def getAllPrismTools(comp: Any, selected:bool=False, category:str=None, toolType
     Returns:
         list: Matching Fusion tools.
     '''
-    allTools = getAllTools(comp, selected=selected, cache=cache)
+    #   Every call into Fusion is slow, so only request what is needed
+    if toolType is not None and cache is None:
+        allTools = list(comp.GetToolList(selected, toolType).values())
+    else:
+        allTools = getAllTools(comp, selected=selected, cache=cache)
+        if toolType is not None:
+            allTools = [tool for tool in allTools if getToolType(tool) == toolType]
+
     prismTools = []
 
     for tool in allTools:
-        tData = getToolData(tool)
-        # if not tData or not tool.GetData("Prism_UUID"):          #   Removed check for tData (to handle groups)
+        #   Only check the UUID, as groups do not have tool data
         if not tool.GetData("Prism_UUID"):
             continue
-        if category is not None and tData.get("listType") != category:
-            continue
-        if toolType is not None and getToolType(tool) != toolType:
+        if category is not None and (getToolData(tool) or {}).get("listType") != category:
             continue
         prismTools.append(tool)
 
     return prismTools
+
+
+def getPrismToolMap(comp: Any) -> dict[str, Any]:
+    '''Map Prism UIDs to tools with a single pass over the composition.
+
+    Use this instead of repeated getToolByUID() calls when handling many tools.
+
+    Args:
+        comp: Fusion composition to search.
+
+    Returns:
+        dict: Tools keyed by Prism UID.
+    '''
+    toolMap = {}
+    for tool in getAllTools(comp):
+        uid = tool.GetData("Prism_UUID")
+        if uid:
+            toolMap.setdefault(uid, tool)
+
+    return toolMap
 
 
 def getToolByUID(comp: Any, toolUID:str, cache:dict[str, Any]=None) -> Tool:
@@ -790,9 +814,10 @@ def getToolByUID(comp: Any, toolUID:str, cache:dict[str, Any]=None) -> Tool:
         The matching Fusion tool, or None if it cannot be found.
     '''
     try:
-        for tool in getAllPrismTools(comp, cache=cache):
-            if toolUID == tool.GetData('Prism_UUID'):
-                return tool
+        if toolUID:
+            for tool in getAllTools(comp, cache=cache):
+                if toolUID == tool.GetData('Prism_UUID'):
+                    return tool
             
         return None
     
@@ -1914,6 +1939,30 @@ def getLoaderChannels(tool: Any) -> list[str]:
     sortedChannels = sorted(allChannels)
 
     return sortedChannels
+
+
+def normalizeLayerNames(layers:list[str]) -> list[str]:
+    '''Convert layer names to the prefixes used by getChannelData.
+
+    Prism strips only some channel suffixes, so names such as "Normal.X",
+    "UV.U" or "Crypto.a" can be returned in place of their layer.
+
+    Args:
+        layers (list[str]): Layer names, possibly including channel suffixes.
+
+    Returns:
+        list[str]: Unique layer names in their original order.
+    '''
+    names = []
+    for layer in layers:
+        prefix, _, suffix = layer.rpartition(".")
+        if prefix and suffix.lower() in ("a", "alpha", "x", "y", "u", "v", "w"):
+            layer = prefix
+
+        if layer not in names:
+            names.append(layer)
+
+    return names
 
 
 def getChannelData(loaderChannels:list[Any]) -> dict[str, Any]:

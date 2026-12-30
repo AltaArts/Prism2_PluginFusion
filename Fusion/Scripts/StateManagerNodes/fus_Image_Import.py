@@ -1993,14 +1993,8 @@ class Image_ImportClass(object):
             if item.get("aov") != "_thumbs"
             ]
        
-        #	Get sourceData based on passes - used to get framerange
+        #	Get AOVs, which are sub-folders of the version
         versionDir = context["path"]
-        if len(aovDict) > 0:
-            usePasses = True    #   Has AOVs
-        else:
-            usePasses = False   #   No AOVs
-
-        sourceData = self.getImportSource(versionDir, usePasses)
         mediaType = context["mediaType"]
 
         try:
@@ -2025,10 +2019,11 @@ class Image_ImportClass(object):
         #   If there are Prism AOV's (for example not for 2d Renders)
         hasAOVs = bool(aovDict)
 
-        # If AOVs exist, use aovDict and sourceData, otherwise use importData
-        dataPairs = zip(aovDict, sourceData) if hasAOVs else [(importData, sourceData[0])]
+        #   Frame ranges are found per AOV, so they stay matched with their AOV
+        dataItems = aovDict if hasAOVs else [importData]
+        skippedAOVs = []
 
-        for aovItem, sourceItem in dataPairs:
+        for aovItem in dataItems:
             if hasAOVs:
                 aovItem["mediaType"] = mediaType
                 filesList = self.getFilesFromContext(aovItem)
@@ -2037,6 +2032,16 @@ class Image_ImportClass(object):
                 filesList = self.getFilesFromContext(importData)
                 aov = None
 
+            if not filesList:
+                skippedAOVs.append(aov or versionDir)
+                continue
+
+            sources = self.getImportSource(versionDir, hasAOVs, sources=[aov] if hasAOVs else None)
+            if not sources:
+                skippedAOVs.append(aov or versionDir)
+                continue
+
+            sourceItem = sources[0]
             basefile = filesList[0]
 
             # Get File Extension
@@ -2047,6 +2052,9 @@ class Image_ImportClass(object):
 
             if not channels:
                 channels = Fus.getEXRLayers(comp, basefile) #   Fallback to Fusion
+
+            #   Match the layer names that are used to assign Loader channels
+            channels = Fus.normalizeLayerNames(channels)
 
             #   Filter Out Alpha Passes
             channels = [ch for ch in channels if not (ch.endswith(".A") or ch == "A")]
@@ -2073,6 +2081,14 @@ class Image_ImportClass(object):
 
                 # Append to files list
                 files.append(fileDict)
+
+        if skippedAOVs:
+            msg = "No media files found for:\n\n" + "\n".join(str(item) for item in skippedAOVs)
+            logger.warning(f"ERROR: {msg}")
+            self.core.popup(msg)
+
+        if not files:
+            return {}
 
         # Add the files to the importData
         importData["files"] = files
@@ -2111,24 +2127,29 @@ class Image_ImportClass(object):
 
     #    Modified and combined version of Prism compGetImportSource() & compImportPasses()
     @err_catcher(name=__name__)
-    def getImportSource(self, versionDir: str, usePasses: bool) -> Any:
+    def getImportSource(self, versionDir: str, usePasses: bool, sources: Any=None) -> Any:
         '''Find source paths and frame ranges under a media version directory.
 
         Args:
             versionDir (str): Version directory.
             usePasses (bool): Discover sources in AOV directories.
+            sources (list or None): Only process these AOV directory names.
 
         Returns:
             list: Source path, first frame, and last frame for each source.
         '''
         sourceData = []
 
-        if usePasses:
+        if sources is not None:
+            pass
+
+        elif usePasses:
             #   Get AOV directories from version directory
             sources = [
                 x
                 for x in os.listdir(versionDir)
                 if x[-5:] not in ["(mp4)", "(jpg)", "(png)"]
+                and x != "_thumbs"
                 and os.path.isdir(os.path.join(versionDir, x))
                 ]
 
@@ -2933,9 +2954,7 @@ class Image_ImportClass(object):
             action = self.core.popupQuestion(text, title="Delete State", parent=self.stateManager)
 
         if action == "Yes":
-            #   Delete each tool
-            for uid in uids:
-                self.fuseFuncts.deleteNode(uid, delAction=True)
+            self.fuseFuncts.deleteToolsByUID(uids)
                
 
     @err_catcher(name=__name__)

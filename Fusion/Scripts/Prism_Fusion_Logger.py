@@ -128,16 +128,22 @@ def _appendLogText(text: str):
     '''
 
     data = text.encode("utf-8", errors="replace")
-    with _logLock():
-        path = getLogPath()
-        try:
-            currentSize = os.path.getsize(path)
-        except FileNotFoundError:
-            currentSize = 0
-        if data and currentSize and currentSize + len(data) >= LOG_MAX_BYTES:
-            os.replace(path, getBackupLogPath())
-        with open(path, "ab") as handle:
-            handle.write(data)
+    try:
+        with _logLock():
+            path = getLogPath()
+            try:
+                currentSize = os.path.getsize(path)
+            except FileNotFoundError:
+                currentSize = 0
+            if data and currentSize and currentSize + len(data) >= LOG_MAX_BYTES:
+                try:
+                    os.replace(path, getBackupLogPath())
+                except OSError:
+                    pass    #   Another process has the log open, so rotate later
+            with open(path, "ab") as handle:
+                handle.write(data)
+    except OSError:
+        pass    #   Logging must never break the operation being logged
 
 
 class _LogStream:

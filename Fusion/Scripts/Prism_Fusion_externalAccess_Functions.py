@@ -206,12 +206,6 @@ class Prism_Fusion_externalAccess_Functions(object):
 		####	OPTIONS 4 LAYOUT
 		lo_options4 = QHBoxLayout()
 
-		#	Scan for Orphan Loaders
-		origin.l_scanComp = QLabel("Scan Mode:                ")
-		origin.cb_scanComp = QComboBox()
-		origin.cb_scanComp.addItems(["Auto", "Prompt", "Disabled"])
-		origin.cb_scanComp.setCurrentIndex(1)  # Default to Prompt
-
 		#	Combine Crypto
 		origin.l_combineCrypto = QLabel("Combine CryptoMatte:         ")
 		origin.cb_combineCrypto = QComboBox()
@@ -219,8 +213,6 @@ class Prism_Fusion_externalAccess_Functions(object):
 		origin.cb_combineCrypto.setCurrentIndex(1)  # Default to Prompt
 
 		#	Add Items to Options 4
-		lo_options4.addWidget(origin.l_scanComp)
-		lo_options4.addWidget(origin.cb_scanComp)
 		spacer7 = QSpacerItem(40, 20, QSizePolicy.Expanding, QSizePolicy.Minimum)
 		lo_options4.addItem(spacer7)
 		lo_options4.addWidget(origin.l_combineCrypto)
@@ -297,15 +289,6 @@ class Prism_Fusion_externalAccess_Functions(object):
 		origin.cb_updatePopup.setToolTip(tip)
 
 
-		tip = ("Enables Scanning of the Comp for Orphaned Prism Loaders,\n"
-		 	   "and allows for an Import State to be Created\n\n"
-		 	   "Auto:      Automatically create ImportImage State for each discovered Prism Loader\n"
-			   "Prompt:        Prompt User for each State Creation\n"
-			   "Disabled:     Disabled the Scanning and Auto-creation")
-		origin.l_scanComp.setToolTip(tip)
-		origin.cb_scanComp.setToolTip(tip)
-
-
 		tip = ("Enables Importing only one Loader for CryptoMatte passes.\n\n"
 		 	   "Auto:      Automatically combines CryptoMatte passes\n"
 			   "Prompt:        Prompt User for CryptoMatte combining\n"
@@ -365,7 +348,6 @@ class Prism_Fusion_externalAccess_Functions(object):
 			settings["Fusion"]["thumbsSize"] = origin.cb_thumbSize.currentText()
 			settings["Fusion"]["sorting"] = origin.cb_sorting.currentText()
 			settings["Fusion"]["updatePopup"] = origin.cb_updatePopup.currentText()
-			settings["Fusion"]["scanComp"] = origin.cb_scanComp.currentText()
 			settings["Fusion"]["combineCrypto"] = origin.cb_combineCrypto.currentText()
 
 
@@ -449,14 +431,6 @@ class Prism_Fusion_externalAccess_Functions(object):
 						origin.cb_updatePopup.setCurrentIndex(idx)
 				else:
 					origin.cb_updatePopup.setCurrentIndex(0)		#	Defaults to Enabled
-
-				#	Sets Comp Scan Mode
-				if "scanComp" in settings["Fusion"]:
-					idx = origin.cb_scanComp.findText(settings["Fusion"]["scanComp"])
-					if idx != -1:
-						origin.cb_scanComp.setCurrentIndex(idx)
-				else:
-					origin.cb_scanComp.setCurrentIndex(1)		#	Defaults to Prompt
 
 				#	Sets Combine Crypto Mpde
 				if "combineCrypto" in settings["Fusion"]:

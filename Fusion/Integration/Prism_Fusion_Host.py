@@ -369,28 +369,35 @@ class PrismHost:
         if action in ("saveVersion", "saveComment"):
             if not self.core.fileInPipeline():
                 self.core.popup("File is not in project.")
-                self.openWindow("onProjectBrowserCalled", self.core.projectBrowser)
+                self.openWindow(
+                    lambda: self.core.callback(name="onProjectBrowserCalled", args=[None]),
+                    self.core.projectBrowser,
+                )
             elif action == "saveVersion":
                 self.core.saveScene()
             else:
                 self.core.saveWithComment()
-        elif action in ("projectBrowser", "stateManager"):
-            callback = "onProjectBrowserCalled" if action == "projectBrowser" else "onStateManagerCalled"
-            self.openWindow(callback, getattr(self.core, action))
+        elif action == "projectBrowser":
+            self.openWindow(
+                lambda: self.core.callback(name="onProjectBrowserCalled", args=[None]),
+                self.core.projectBrowser,
+            )
+        elif action == "stateManager":
+            self.openWindow(self.core.appPlugin.prepareStateManager, self.core.stateManager)
         elif action == "settings":
             self.core.prismSettings()
         elif action == "executeCode":
             self.executeDeveloperCode()
 
-    def openWindow(self, callback: str, opener: Callable):
+    def openWindow(self, prepare: Callable, opener: Callable):
         '''Open a Prism window with startup feedback from the Fusion plugin.
 
         Args:
-            callback (str): Callback which shows the feedback popup.
+            prepare (Callable): Prepare the window and show startup feedback.
             opener (Callable): Prism function that opens the window.
         '''
-        self.core.callback(name=callback, args=[None])
         try:
+            prepare()
             opener()
         finally:
             #   Prism can return early without showing the window.

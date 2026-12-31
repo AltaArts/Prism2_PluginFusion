@@ -126,7 +126,6 @@ class Prism_Fusion_Functions(object):
 						("onProjectBrowserClose", self.onProjectBrowserClose),
 						("onProjectBrowserShow", self.onProjectBrowserShow),
 						("onProjectBrowserCalled", self.onProjectBrowserCalled),
-						("onStateManagerCalled", self.onStateManagerCalled),
 						("onStateManagerOpen", self.onStateManagerOpen),
 						("onStateManagerClose", self.onStateManagerClose),
 						("onStateManagerShow", self.onStateManagerShow),
@@ -270,7 +269,6 @@ class Prism_Fusion_Functions(object):
 		self.taskColorMode = self.core.getConfig("Fusion", "taskColorMode")
 		self.useAovThumbs = self.core.getConfig("Fusion", "useAovThumbs")
 		self.sortMode = self.core.getConfig("Fusion", "sorting")
-		self.scanComp = self.core.getConfig("Fusion", "scanComp")
 		self.combineCrypto = self.core.getConfig("Fusion", "combineCrypto")
 
 		usePopup = self.core.getConfig("Fusion", "updatePopup")
@@ -532,23 +530,17 @@ class Prism_Fusion_Functions(object):
 
 
 	@err_catcher(name=__name__)
-	def onStateManagerCalled(self, popup: Any=None):
-		'''Record the active composition and scan for unassociated Loaders.
-
-		Args:
-			popup: Optional State Manager startup feedback popup.
-		'''
+	def prepareStateManager(self):
+		'''Check the active composition and show State Manager startup feedback.'''
 
 		comp = self.getCurrentComp()
 		self.sm_checkCorrectComp(comp, displaypopup=False)
 
 		#	Set the comp used when sm was opened for reference when saving states.
 		self.comp = comp
-		self.scanCompForNewLoaders(self.MP_stateManager)
 
-		#	Shown after the scan so it does not cover the scan's prompt.
 		if not self.core.isStateManagerOpen():
-			self.showWaitPopup("Opening State Manager...", popup)
+			self.showWaitPopup("Opening State Manager...")
 
 
 	@err_catcher(name=__name__)
@@ -636,9 +628,15 @@ class Prism_Fusion_Functions(object):
 		origin.actionSelectImageLoaders.setText(QCoreApplication.translate("mw_StateManager", u"Select Image Loaders", None))
 		origin.actionSelectImageLoaders.triggered.connect(self.selectAllStateLoaders)
 		#.
+		origin.actioncheckOrphanLoaders = QAction(origin)
+		origin.actioncheckOrphanLoaders.setObjectName(u"actioncheckOrphanLoaders")
+		origin.actioncheckOrphanLoaders.setText(QCoreApplication.translate("mw_StateManager", u"Check Orphaned Loaders", None))
+		origin.actioncheckOrphanLoaders.triggered.connect(lambda: self.scanCompForNewLoaders(origin))
+		#.
 		origin.menuAbout.addSeparator()
 		origin.menuAbout.addAction(origin.actionSortImageLoaders)
 		origin.menuAbout.addAction(origin.actionSelectImageLoaders)
+		origin.menuAbout.addAction(origin.actioncheckOrphanLoaders)
 		origin.menuAbout.addSeparator()
 		##
 
@@ -2669,9 +2667,7 @@ class Prism_Fusion_Functions(object):
 		'''
 
 		comp = self.getCurrentComp()
-
-		if self.scanComp not in ["Auto", "Prompt"]:
-			logger.debug("Comp Scan is Disabled")
+		if not self.sm_checkCorrectComp(comp):
 			return
 
 		#	Read State Data from Comp
@@ -2695,6 +2691,10 @@ class Prism_Fusion_Functions(object):
 			stateUID = tData.get("stateUID")
 			if stateUID and stateUID not in stateUIDs:
 				groupedLoaders[stateUID].append((tool, tData))
+
+		if not groupedLoaders:
+			self.core.popup("No orphaned Prism Loaders found.", severity="info")
+			return
 
 		#	Make Dict for Each State UUID
 		for stateUID, toolGroup in groupedLoaders.items():
@@ -2721,21 +2721,13 @@ class Prism_Fusion_Functions(object):
 			}
 
 
-			#	If Prompt Mode ask Question
-			if self.scanComp == "Prompt":
-
-				text = ("Fusion Loader(s) have been detected that are Not\n"
-						"Associated with an Import State in the State Manager.\n\n"
-						"Would you like to add an Import State for:\n\n\n"
-						f"    '{orig_tData['mediaId']}'")
-				
-				title = "Add Import State?"
-
-				result = self.core.popupQuestion(text, title=title)
-
-				#	Abort if not Yes
-				if result != "Yes":
-					return
+			text = ("Fusion Loader(s) have been detected that are Not\n"
+					"Associated with an Import State in the State Manager.\n\n"
+					"Would you like to add an Import State for:\n\n\n"
+					f"    '{orig_tData['mediaId']}'")
+			result = self.core.popupQuestion(text, title="Add Import State?")
+			if result != "Yes":
+				return
 
 			#	Call to Add Import State with Settings Data
 			self.addImportState(stateManager, "Image_Import", useUi=False, settings=settings)
